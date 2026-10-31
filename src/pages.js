@@ -96,6 +96,7 @@ ${btn("/admin/lead", "I sent it", { id: l.id, to: "done" })} ${btn("/admin/lead"
   const s = d.s;
   return ashell(`<h1>Mechanism Audit desk <span class="m">· Jacaranda Labs</span></h1>${block}
 <p>${counts}<span class="k"><b>${d.sent.day}/${d.c.daily}</b>sent today</span></p>
+<p class="m">Last automatic tick (every 10 minutes): ${esc(d.s.last_tick || "none yet")}</p>
 <p>${btn("/admin/run", "Run a tick now (hunt + check + send if allowed)")} ${btn("/admin/test-mail", "Send a test email to the Gmail box", {}, "g")}</p>
 <h2>Waiting for you: no published email (paste into a contact form or LinkedIn)</h2>${drafts}
 <h2>Leads (latest 60)</h2><table><tr><th>Launched</th><th>Product</th><th>Status</th><th>AI fit</th><th>What we found</th><th>Email</th><th></th></tr>${leads}</table>

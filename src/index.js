@@ -58,7 +58,7 @@ async function admin(req, env, url, ctx) {
   if (req.method === "GET" && p === "/admin") return html(consolePage(await consoleData(env)));
   if (req.method === "GET" && p === "/admin/api/status") {
     const d = await consoleData(env);
-    return json({ version: VERSION, blockers: d.blockers, byStatus: d.byStatus, sentToday: d.sent.day, drafts: d.drafts.length });
+    return json({ version: VERSION, lastTick: d.s.last_tick || "", blockers: d.blockers, byStatus: d.byStatus, sentToday: d.sent.day, drafts: d.drafts.length });
   }
   if (req.method !== "POST" || !sameOrigin(req)) return text("Not found", 404);
   const f = await form(req);
@@ -116,7 +116,9 @@ export default {
     return head ? new Response(null, { status: r.status, headers: r.headers }) : r;
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(tick(env).catch((e) => logEvent(env, "error", `tick: ${e && e.message || e}`)));
+    ctx.waitUntil(tick(env)
+      .then((r) => setSetting(env, "last_tick", `${nowIso()} ${JSON.stringify({ scanned: Array.isArray(r.scan) ? r.scan.length : 0, hunt: !!r.hunt, send: r.send ? (r.send.sent ? "sent" : r.send.why) : "skipped this tick" })}`.slice(0, 400)))
+      .catch((e) => logEvent(env, "error", `tick: ${e && e.message || e}`)));
   },
 };
 export { esc };
