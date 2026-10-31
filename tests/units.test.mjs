@@ -12,7 +12,27 @@ test("aiSignal: strong, mention, none", () => {
   assert.equal(aiSignal("Show HN: I vibe coded a CRM", "").level, "strong");
   assert.equal(aiSignal("Show HN: Bar", "Made using Cursor and Lovable.").tool, "Cursor");
   assert.equal(aiSignal("Show HN: A dashboard for Claude Code sessions", "").level, "mention");
+  assert.notEqual(aiSignal("Show HN: TeamOnly, a place IT can approve for vibe-coded internal apps", "").level, "strong");
+  assert.notEqual(aiSignal("Show HN: Trama, Meta Vibe Coding Agent 0.1.1 Released", "").level, "strong");
+  assert.notEqual(aiSignal("Show HN: Chopstick – Mac notch widgets built by your coding agent", "").level, "strong");
+  assert.equal(aiSignal("Show HN: I Vibe Coded Orkut.com", "").level, "strong");
+  assert.equal(aiSignal("Show HN: FOSS Habit Tracker", "Minimal habit tracker. Vibecoded for myself as a replacement.").level, "strong");
+  assert.equal(aiSignal("Show HN: Z", "The whole app was vibe coded in a weekend.").level, "strong");
   assert.equal(aiSignal("Show HN: A Rust window switcher", "Written in Rust.").level, "none");
+  // real-world traps
+  assert.equal(aiSignal("Show HN: Similarity", "Similarity is not vibe coded, though I lean pretty heavily on codex").level, "none", "negated");
+  assert.equal(aiSignal("Show HN: X", "It's not built with Cursor; I wrote every line.").level, "none");
+  assert.equal(aiSignal("Show HN: A chatbot for dentists", "I built a chatbot with GPT-4o for my clinic.").level, "none", "uses a model, not coded by it");
+  assert.equal(aiSignal("Show HN: Y", "I built this with Claude over a weekend.").level, "strong");
+  assert.equal(aiSignal("Show HN: Jointter", "The game was created with the help of AI.").level, "strong");
+  assert.equal(aiSignal("Show HN: CarFree", "Made by Codex, reviewed by me.").tool, "Codex");
+  assert.equal(aiSignal("Show HN: A dashboard for Claude Code sessions", "").level, "mention");
+  assert.notEqual(aiSignal("Show HN: TeamOnly, a place IT can approve for vibe-coded internal apps", "").level, "strong");
+  assert.notEqual(aiSignal("Show HN: Trama, Meta Vibe Coding Agent 0.1.1 Released", "").level, "strong");
+  assert.notEqual(aiSignal("Show HN: Chopstick – Mac notch widgets built by your coding agent", "").level, "strong");
+  assert.equal(aiSignal("Show HN: I Vibe Coded Orkut.com", "").level, "strong");
+  assert.equal(aiSignal("Show HN: FOSS Habit Tracker", "Minimal habit tracker. Vibecoded for myself as a replacement.").level, "strong");
+  assert.equal(aiSignal("Show HN: Z", "The whole app was vibe coded in a weekend.").level, "strong");
 });
 
 test("productName and siteOf", () => {
@@ -155,6 +175,18 @@ test("follow-up brings something new (second finding, else the self-check) and p
   const b = followUp(LEAD, F.slice(0, 1), ENV, "u");
   assert.ok(b.text.includes("https://desk.example/self-check"));
   assert.ok(!/[\u2014]/.test(a.text + b.text));
+});
+
+test("only what the founder said is repeated back: mention-level leads get the neutral line", () => {
+  const m = firstTouch({ ...LEAD, ai_level: "mention", ai_tool: "Claude Code" }, F, ENV, "u").text;
+  assert.ok(!/You mentioned/.test(m));
+  assert.ok(firstTouch(LEAD, F, ENV, "u").text.includes("You mentioned building it with Cursor"));
+});
+
+test("LinkedIn note never cuts a sentence, even with a long product name and finding", () => {
+  const long = manualDraft({ ...LEAD, product: "Supercalifragilistic Analytics Platform", domain: "supercalifragilistic-analytics-platform.example.io" }, [{ ...F[0], short: "the privacy policy still says \"[Company Name]\" in three places" }], ENV).linkedin;
+  assert.ok(long.length <= 300);
+  assert.match(long, /Courage$/);
 });
 
 test("manual draft: no unsubscribe/postal (you send it yourself), LinkedIn note fits 300 characters", () => {

@@ -11,8 +11,9 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const launchWhere = (lead) => (lead.source === "ph" ? "on Product Hunt" : "on Hacker News");
 
 function aiLine(lead) {
-  if (lead.ai_level === "strong" || lead.ai_level === "mention") {
-    const how = lead.ai_tool ? `with ${lead.ai_tool}` : lead.ai_phrase && /vibe/i.test(lead.ai_phrase) ? "by vibe coding" : "with AI coding agents";
+  // Only repeat back what the founder actually said (ai_level "strong"); a mere mention gets the neutral line.
+  if (lead.ai_level === "strong") {
+    const how = lead.ai_tool ? `with ${lead.ai_tool}` : lead.ai_phrase && /vibe/i.test(lead.ai_phrase) ? "by vibe coding" : "with help from AI";
     return `You mentioned building it ${how}. Products built that way often look complete before they are: the screens exist, but parts of the machinery behind them don't, and the founder is usually the last to find out. That is a lonely place to be with customers arriving.`;
   }
   return "When a product moves fast, the gap between what the site promises and what the machinery behind it actually does grows quietly, and the founder is usually the last to find out. That is a lonely place to be with customers arriving.";
@@ -63,8 +64,20 @@ export function manualDraft(lead, findings, env) {
   const f = findings[0];
   const c = core(lead, f, env);
   const long = dashFree(["Hi,", "", c.join("\n\n"), "", "Courage Garikai, Jacaranda Labs"].join("\n"));
-  const short = dashFree(`Hi, congratulations on launching ${lead.product}. I noticed ${f.short} on ${lead.domain} (${f.evidence}). I wrote Proof of Mechanism and run 5-day written audits for products built fast; the first five pay $450. Would a written list of what works and what doesn't be useful? If not, no reply needed. Courage`);
-  return { subject: dashFree(`${lead.product}: ${f.short}`), text: long, linkedin: short.slice(0, 300) };
+  // LinkedIn connection notes allow 300 characters: drop whole sentences, never cut one in half.
+  const parts = [
+    `Hi, congratulations on launching ${lead.product}.`,
+    `I noticed ${f.short} on ${lead.domain}.`,
+    "I wrote Proof of Mechanism and run 5-day written audits for products built fast; the first five pay $450.",
+    "Would a written list of what works and what doesn't be useful? If not, no reply needed.",
+    "Courage",
+  ];
+  const fits = (xs) => dashFree(xs.join(" ")).length <= 300;
+  let pick = parts;
+  if (!fits(pick)) pick = [parts[0], parts[1], "I run 5-day written audits for products built fast; the first five pay $450.", "Useful? If not, no reply needed.", "Courage"];
+  if (!fits(pick)) pick = [parts[0], `I noticed something on ${lead.domain} you may want to know about.`, "I run 5-day written audits; the first five pay $450.", "Useful? If not, no reply needed.", "Courage"];
+  const short = dashFree(pick.join(" ")).slice(0, 300);
+  return { subject: dashFree(`${lead.product}: ${f.short}`), text: long, linkedin: short };
 }
 
 export const withPostal = (text, postal) => text.replace("{{POSTAL}}", String(postal || "").trim());

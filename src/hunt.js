@@ -7,24 +7,44 @@ export const UA = "JacarandaLabsBot/1.0 (+https://jacarandalabs.pages.dev; a per
 // Big platforms and non-product hosts: no founder site to look at, or not theirs.
 const PLATFORM = /(^|\.)(github\.com|github\.io|gitlab\.com|bitbucket\.org|codeberg\.org|sr\.ht|apple\.com|google\.com|youtube\.com|youtu\.be|twitter\.com|x\.com|medium\.com|substack\.com|arxiv\.org|zenodo\.org|npmjs\.com|pypi\.org|crates\.io|huggingface\.co|reddit\.com|ycombinator\.com|itch\.io|visualstudio\.com|mozilla\.org|producthunt\.com|wikipedia\.org|linkedin\.com|facebook\.com|instagram\.com|tiktok\.com|notion\.site|notion\.so|gist\.github\.com|docs\.rs|pkg\.go\.dev|archive\.org|discord\.gg|discord\.com|t\.me|loom\.com|vimeo\.com|figma\.com|dropbox\.com|apps\.apple\.com|play\.google\.com|chromewebstore\.google\.com|addons\.mozilla\.org|wordpress\.org|blogspot\.com|nytimes\.com|bbc\.co\.uk|amazon\.com)$/i;
 
-const TOOLS = "claude(?: code)?|cursor|lovable|bolt(?:\\.new)?|v0|replit(?: agent)?|windsurf|copilot|chatgpt|gpt-?[45o][\\w.-]*|gemini|codex|aider|cline|devin|ai agents?|coding agents?|an? ai|llms?|ai";
-const STRONG = new RegExp(`\\b(?:built|made|coded|created|wrote|developed|shipped)\\b[^.\\n]{0,50}?\\b(?:with|using|in|by)\\b[^.\\n]{0,25}?\\b(${TOOLS})\\b|\\b(vibe[- ]?cod(?:ed|ing))\\b|\\b(${TOOLS})\\b[^.\\n]{0,20}\\b(?:wrote|built|generated) (?:most|all|almost all|the bulk|\\d+%)`, "i");
+// Coding tools: saying you built with one of these means an AI wrote code. Model/API names (Claude, GPT, Gemini)
+// usually mean the product USES the model, so they only count in "built it/this/the app with ..." or "with the help of ...".
+const CODING = "claude code|cursor|lovable|bolt(?:\\.new)?|v0|replit(?: agent)?|windsurf|copilot|codex|aider|cline|devin|ai coding agents?|coding agents?";
+const MODELS = "claude|chatgpt|gpt-?[45o][\\w.-]*|gemini|an? ai|ai|an? llm|llms?|ai agents?";
+const STRONG_RES = [
+  new RegExp(`\\b(?:built|made|coded|created|wrote|developed|shipped|generated)\\b[^.\\n]{0,50}?\\b(?:with|using|in|by)\\b[^.\\n]{0,25}?\\b(${CODING})\\b`, "gi"),
+  new RegExp(`\\b(?:built|made|coded|created|wrote|developed|shipped)\\s+(?:it|this|everything|the whole thing|all of it|the (?:app|site|website|frontend|backend|ui|code|codebase|mvp))\\b[^.\\n]{0,30}?\\b(?:with|using|by)\\s+(?:the help of\\s+)?(${MODELS})\\b`, "gi"),
+  new RegExp(`\\bwith the help of\\s+(${CODING}|${MODELS})\\b`, "gi"),
+  new RegExp(`\\b(${CODING}|${MODELS})\\b[^.\\n]{0,20}\\b(?:wrote|built|generated|coded) (?:most|all|almost all|the bulk|nearly all|\\d+%)`, "gi"),
+  // "vibe coded" only as the founder's own statement: "I/we vibe coded", "it was vibe coded", or a sentence that
+  // starts "Vibecoded ...". Never "for vibe-coded apps" or "a vibe coding agent" (that is what the product is).
+  /\b(?:i|we)(?:'ve| have)?\s+(?:fully |mostly |entirely |completely |totally |basically )?(vibe[- ]?cod(?:ed|ing))\b/gi,
+  /\b(?:is|was|been|it's|it is|are|were)\s+(?:fully |mostly |entirely |completely |totally |100% )?(vibe[- ]?coded)\b/gi,
+  /(?:^|[.!?|:]\s+|\n)(vibe[- ]?coded)\b/gi,
+];
 const MENTION = /\b(claude code|cursor|lovable|bolt\.new|v0\.dev|replit|windsurf|vibe[- ]?cod\w*|ai[- ](?:generated|assisted|built|coded)|coding agents?)\b/i;
+const NEGATED = /(\bnot|n't|\bno|\bnever|\bwithout|\bzero|\bnothing)\b[^.\n]{0,12}$/i;
 const NICE = { "claude code": "Claude Code", claude: "Claude", cursor: "Cursor", lovable: "Lovable", bolt: "Bolt", "bolt.new": "Bolt", v0: "v0", replit: "Replit", "replit agent": "Replit", windsurf: "Windsurf", copilot: "Copilot", chatgpt: "ChatGPT", gemini: "Gemini", codex: "Codex", aider: "Aider", cline: "Cline", devin: "Devin" };
 
 export const stripHtml = (s) => String(s || "").replace(/<p>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&#x2F;/g, "/").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").trim();
 
-/** Which AI tool (if any) the founder says they built with. "" = none said. */
+/** Did the founder SAY an AI wrote code for it? "strong" = they said so (and didn't negate it); "mention" = an AI
+ *  coding tool appears, which is not the same thing (it may be what the product is FOR). Only "strong" is ever
+ *  repeated back to the founder. */
 export function aiSignal(title, text) {
   const all = `${title || ""}\n${text || ""}`;
-  const m = all.match(STRONG);
-  if (m) {
-    const raw = (m[1] || m[3] || "").toLowerCase();
-    if (m[2]) return { level: "strong", tool: "", phrase: "vibe coded" };
-    return { level: "strong", tool: NICE[raw] || (/^gpt/.test(raw) ? raw.toUpperCase() : ""), phrase: m[0].slice(0, 80) };
+  for (const re of STRONG_RES) {
+    for (const m of all.matchAll(re)) {
+      if (NEGATED.test(all.slice(Math.max(0, m.index - 30), m.index))) continue;
+      if (/\byou(?:r)?\b/i.test(m[0])) continue; // "built by your coding agent" describes the reader, not the founder
+      const raw = String(m[1] || "").toLowerCase();
+      if (/^vibe/.test(raw)) return { level: "strong", tool: "", phrase: "vibe coded" };
+      const tool = NICE[raw] || (/^gpt/.test(raw) ? raw.toUpperCase() : "");
+      return { level: "strong", tool, phrase: m[0].slice(0, 80) };
+    }
   }
   const w = all.match(MENTION);
-  if (w) return { level: "mention", tool: NICE[w[1].toLowerCase()] || "", phrase: w[0] };
+  if (w && !NEGATED.test(all.slice(Math.max(0, w.index - 30), w.index))) return { level: "mention", tool: NICE[w[1].toLowerCase()] || "", phrase: w[0] };
   return { level: "none", tool: "", phrase: "" };
 }
 
