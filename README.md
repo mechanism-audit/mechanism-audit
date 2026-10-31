@@ -2,7 +2,7 @@
 
 Finds founders who just launched, looks at their public site the way a careful visitor would, and, only when it finds something real, writes them one personal email about it (plus one follow-up that brings something new). Leads with no published email become ready-to-paste drafts for a contact form or LinkedIn, which is the only part a person sends.
 
-Live: https://jacaranda-labs.simalidudu.workers.dev (offer page `/mechanism-audit`, free `/self-check`, owner console `/admin`).
+Repo: stpi-cloud/mechanism-audit (private). Live: https://jacaranda-labs.simalidudu.workers.dev (offer page `/mechanism-audit`, free `/self-check`, owner console `/admin`).
 Cloudflare account `simalidudu` (0c6059d9…), Worker `jacaranda-labs`, D1 `jacaranda-labs`.
 
 ## How it works (cron every 10 minutes, `src/engine.js`)
