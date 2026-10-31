@@ -1,0 +1,27 @@
+name = "jacaranda-labs"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+workers_dev = true
+# Jacaranda Labs home for the Mechanism Audit (Cloudflare account "simalidudu", 0c6059d9...).
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jacaranda-labs"
+database_id = "adca3e58-93ed-4e44-8a7d-b818055a30db"
+
+[vars]
+SITE_URL = "https://jacaranda-labs.simalidudu.workers.dev"
+FROM_NAME = "Courage Garikai"
+AUTO_OUTREACH = "on"         # also switchable from the console
+DAILY_CAP = "10"             # personal emails a day (first touches + follow-ups)
+HOURLY_CAP = "3"
+SEND_START_UTC = "13"        # weekdays 13:00-17:00 UTC = morning in New York, afternoon in London
+SEND_END_UTC = "17"
+FOLLOWUP_DAYS = "5"          # one follow-up, then silence
+FRESH_DAYS = "10"            # never write about a launch older than this
+MA_CHECKOUT_URL = ""         # Whop checkout for the audit; empty = "Checkout opens soon"
+# Secrets (wrangler secret put): ADMIN_PASSWORD, SIGNING_KEY
+# Optional secrets: GMAIL_USER, GMAIL_APP_PASSWORD, POSTAL_ADDRESS (or set them in the console), PH_TOKEN

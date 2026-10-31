@@ -1,0 +1,2 @@
+{ "name": "mechanism-audit", "private": true, "type": "module", "version": "1.0.0",
+  "scripts": { "test": "node --test --no-warnings tests/*.test.mjs" } }
