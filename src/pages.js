@@ -84,7 +84,7 @@ const btn = (action, label, fields = {}, cls = "") => `<form class="i" method="p
 export function consolePage(d) {
   const block = d.blockers.length
     ? `<div class="bad"><b>Not sending yet.</b> Waiting for: ${d.blockers.map(esc).join("; ")}. Leads are still being found, checked and prepared, and contact-form drafts are ready below.</div>`
-    : `<div class="ok"><b>Sending on its own.</b> Weekdays ${d.c.startH}:00 to ${d.c.endH}:00 UTC, at most ${d.c.hourly} an hour and ${d.c.daily} a day, one at a time. Your job: answer replies in Gmail.</div>`;
+    : `<div class="ok"><b>Sending on its own.</b> Weekdays ${d.c.startH}:00 to ${d.c.endH}:00 UTC from ${d.c.boxes.length} box${d.c.boxes.length === 1 ? "" : "es"}, at most ${d.c.hourly} an hour per box and ${d.c.daily} a day today. First emails carry no links; the links go back when someone replies, or on day 7. Your job: answer replies in Gmail.</div>`;
   const counts = Object.entries(d.byStatus).map(([k, v]) => `<span class="k"><b>${v}</b>${esc(k)}</span>`).join("");
   const drafts = d.drafts.length ? d.drafts.map(({ lead: l, draft: x }) => `<div class="d"><b>${esc(l.product)}</b> · <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.domain)}</a> <span class="m">· ${esc(l.ai_level)} fit · ${esc((l.posted_at || "").slice(0, 10))}</span><br>
 ${l.contact_url ? `Contact form: <a href="${esc(l.contact_url)}" target="_blank" rel="noopener">${esc(l.contact_url)}</a> · ` : ""}<a href="https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(`${l.product} founder`)}" target="_blank" rel="noopener">Find the founder on LinkedIn</a>${l.source === "hn" ? ` · <a href="https://news.ycombinator.com/user?id=${encodeURIComponent(l.author)}" target="_blank" rel="noopener">HN profile</a>` : ""}
@@ -105,7 +105,7 @@ ${btn("/admin/lead", "I sent it", { id: l.id, to: "done" })} ${btn("/admin/lead"
 <p>Postal address (printed at the foot of every email)<br><input type="text" name="postal_address" value="${esc(s.postal_address || "")}" placeholder="Street, city, country"></p>
 <p>Gmail address<br><input type="text" name="gmail_user" value="${esc(s.gmail_user || "")}" placeholder="you@gmail.com"></p>
 <p>Gmail app password <span class="m">(16 letters from myaccount.google.com/apppasswords; stored encrypted; leave empty to keep the current one)</span><br><input type="password" name="gmail_pass" placeholder="${s.gmail_pass ? "saved" : "not set"}"></p>
-<p>Daily cap <span class="m">(personal emails per day; default 10)</span><br><input type="number" name="daily_cap" min="0" max="20" value="${esc(String(d.c.daily))}"></p>
+<p>Daily cap <span class="m">(ceiling on personal emails per day across both boxes; the ramp allows 10, then 25, then 50 a day from 5 Nov 2026; today ${esc(String(d.c.daily))})</span><br><input type="number" name="daily_cap" min="0" max="60" value="${esc(String(d.c.dailyCap))}"></p>
 <p><label><input type="checkbox" name="auto_outreach" value="on" ${d.c.auto ? "checked" : ""}> Send on its own (auto outreach)</label></p>
 ${s.mail_paused ? `<p class="bad">${esc(s.mail_paused)} <label><input type="checkbox" name="resume" value="1"> Resume</label></p>` : ""}
 <button>Save</button></form>

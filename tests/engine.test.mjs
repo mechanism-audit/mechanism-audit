@@ -70,14 +70,17 @@ test("nothing leaves without postal address + Gmail; window and caps are enforce
   const c = config(e, await getSettings(e));
   r = await sendNext(e, c, { now: Date.parse("2026-11-07T14:00:00Z"), smtpOpen: smtp }); // Saturday
   assert.match(r.why, /window/);
-  r = await sendNext(e, c, { now: Date.parse("2026-11-03T09:00:00Z"), smtpOpen: smtp }); // too early
+  r = await sendNext(e, c, { now: Date.parse("2026-11-03T07:00:00Z"), smtpOpen: smtp }); // too early
   assert.match(r.why, /window/);
   r = await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp });
   assert.equal(r.sent, true);
   assert.equal(smtp.sent.length, 1);
   const body = decodeBody(smtp.sent[0].mime);
-  assert.match(body, /sendly\.dev\/docs/);
+  assert.doesNotMatch(body, /https?:\/\/|www\./, "v2: the first touch carries no links");
+  assert.match(body, /Proof of Mechanism/);
+  assert.match(body, /reply "stop"/);
   assert.match(body, /PO Box 1, Harare, Zimbabwe/);
+  assert.doesNotMatch(smtp.sent[0].mime, /In-Reply-To/);
   assert.match(smtp.sent[0].mime, /List-Unsubscribe: <mailto:box@gmail\.com\?subject=unsubscribe>, <https:\/\/desk\.example\/u\?e=hello%40sendly\.dev&t=[0-9a-f]{32}>/);
   assert.match(smtp.sent[0].mime, /List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
   assert.equal(smtp.sent[0].o.pass, "abcdefghijklmnop");
@@ -119,10 +122,10 @@ async function contacted(e, firstAt, email = "hello@sendly.dev") {
     .bind(JSON.stringify([{ code: "broken_links", short: "a link returns 404", detail: "the Docs link 404s", evidence: "e" }]), email, iso(firstAt - DAY), iso(firstAt), iso(firstAt)).run();
 }
 
-test("follow-up: only after the inbox was checked, threads under the first email, then silence", async () => {
+test("v2 sequence: day-7 follow-up with the links, day-14 nudge, same thread, only after a fresh reply check, then silence", async () => {
   const e = mkEnv();
   await ready(e);
-  await contacted(e, TUESDAY - 6 * DAY);
+  await contacted(e, TUESDAY - 7 * DAY);
   const smtp = fakeSmtp();
   let c = config(e, await getSettings(e));
   let r = await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp });
@@ -132,26 +135,86 @@ test("follow-up: only after the inbox was checked, threads under the first email
   r = await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp });
   assert.equal(r.kind, "follow");
   assert.match(smtp.sent[0].mime, /In-Reply-To: <m1@x>/);
-  assert.match(decodeBody(smtp.sent[0].mime), /self-check/);
+  const t2 = decodeBody(smtp.sent[0].mime);
+  assert.match(t2, /https:\/\/desk\.example\/mechanism-audit/);
+  assert.match(t2, /proof-of-mechanism/);
   r = await sendNext(e, c, { now: TUESDAY + 6 * DAY, smtpOpen: smtp });
-  assert.equal(smtp.sent.length, 1, "only one follow-up, ever");
+  assert.equal(smtp.sent.length, 1, "nothing before day 14");
+  await checkReplies(e, c, { open: fakeImap(), now: TUESDAY + 7 * DAY });
+  c = config(e, await getSettings(e));
+  r = await sendNext(e, c, { now: TUESDAY + 7 * DAY, smtpOpen: smtp });
+  assert.equal(r.kind, "nudge");
+  assert.match(smtp.sent[1].mime, /In-Reply-To: <m1@x>/);
+  assert.match(decodeBody(smtp.sent[1].mime), /I won't write again/);
+  await checkReplies(e, c, { open: fakeImap(), now: TUESDAY + 21 * DAY });
+  c = config(e, await getSettings(e));
+  r = await sendNext(e, c, { now: TUESDAY + 21 * DAY, smtpOpen: smtp });
+  assert.equal(smtp.sent.length, 2, "three emails at most, ever");
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "nudged");
 });
-
-test("a reply stops everything; a bounce suppresses the address", async () => {
+test("a real reply to T1 gets the links once, in-thread; a bounce suppresses the address", async () => {
   const e = mkEnv();
   await ready(e);
   await contacted(e, TUESDAY - 6 * DAY);
   await e.DB.prepare("INSERT INTO leads (source, source_id, product, url, domain, status, findings, email, posted_at, created_at, first_at) VALUES ('hn','d','Gone','https://gone.io/','gone.io','contacted','[]','x@gone.io',?,?,?)").bind(iso(TUESDAY - 3 * DAY), iso(TUESDAY), iso(TUESDAY - 2 * DAY)).run();
   const c = config(e, await getSettings(e));
-  const r = await checkReplies(e, c, { open: fakeImap({ repliedFrom: ["hello@sendly.dev"], bounceText: "Delivery to x@gone.io failed permanently" }), now: TUESDAY });
-  assert.deepEqual([r.replied, r.bounced], [1, 1]);
-  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "replied");
+  const r = await checkReplies(e, c, { open: fakeImap({ texts: { "hello@sendly.dev": "Sounds interesting, what does it cost?\n\nOn Tue, 3 Nov 2026 Courage wrote:\n> If you'd rather not hear from me again, just reply \"stop\"." }, bounceText: "Delivery to x@gone.io failed permanently" }), now: TUESDAY });
+  assert.deepEqual([r.replied, r.stopped, r.bounced], [1, 0, 1], "our quoted footer is never read as a stop");
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "reply_link");
   assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='gone.io'").first()).status, "bounced");
   assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='x@gone.io'").first());
-  const s = await sendNext(e, config(e, await getSettings(e)), { now: TUESDAY, smtpOpen: fakeSmtp() });
-  assert.equal(s.sent, false);
+  const smtp = fakeSmtp();
+  const s1 = await sendNext(e, config(e, await getSettings(e)), { now: TUESDAY, smtpOpen: smtp });
+  assert.equal(s1.kind, "link");
+  assert.match(smtp.sent[0].mime, /In-Reply-To: <m1@x>/);
+  assert.match(decodeBody(smtp.sent[0].mime), /https:\/\/desk\.example\/mechanism-audit/);
+  const s2 = await sendNext(e, config(e, await getSettings(e)), { now: TUESDAY + 60e3, smtpOpen: smtp });
+  assert.equal(s2.sent, false, "the links go once; then it's the owner's conversation");
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "replied");
 });
-
+test("stop replies suppress; out-of-office replies leave the sequence running", async () => {
+  const e = mkEnv();
+  await ready(e);
+  await contacted(e, TUESDAY - 7 * DAY);
+  let c = config(e, await getSettings(e));
+  let r = await checkReplies(e, c, { open: fakeImap({ texts: { "hello@sendly.dev": "Automatic reply: I am out of the office until Monday." } }), now: TUESDAY });
+  assert.deepEqual([r.replied, r.stopped], [0, 0]);
+  c = config(e, await getSettings(e));
+  const smtp = fakeSmtp();
+  assert.equal((await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp })).kind, "follow");
+  r = await checkReplies(e, c, { open: fakeImap({ texts: { "hello@sendly.dev": "Stop" } }), now: TUESDAY + DAY });
+  assert.equal(r.stopped, 1);
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "unsubscribed");
+  assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hello@sendly.dev' AND reason='reply-stop'").first());
+});
+test("two boxes: each lead stays on one box; ramp and brake", async () => {
+  const { boxIndex } = await import("../src/replies.js");
+  const { outreachRamp, brakeReason } = await import("../src/engine.js");
+  assert.equal(boxIndex("a@b.co", 2), boxIndex("A@B.co", 2));
+  const spread = new Set(["a@x.io", "b@x.io", "c@x.io", "d@x.io", "e@x.io", "f@x.io"].map((m) => boxIndex(m, 2)));
+  assert.equal(spread.size, 2);
+  const e = mkEnv({ GMAIL2_USER: "two@gmail.com", GMAIL2_APP_PASSWORD: "qrst uvwx yzab cdef" });
+  await ready(e);
+  await e.DB.prepare("INSERT INTO leads (source, source_id, product, url, domain, status, findings, email, posted_at, created_at, priority) VALUES ('hn','r','Sendly','https://sendly.dev/','sendly.dev','ready',?,'hello@sendly.dev',?,?,1)")
+    .bind(JSON.stringify([{ code: "broken_links", short: "a link returns 404", detail: "the Docs link 404s", evidence: "e" }]), iso(TUESDAY - DAY), iso(TUESDAY)).run();
+  const c = config(e, await getSettings(e));
+  assert.equal(c.boxes.length, 2);
+  const lead = await e.DB.prepare("SELECT email FROM leads WHERE domain='sendly.dev'").first();
+  const mine = boxIndex(lead.email, 2);
+  const smtp = fakeSmtp();
+  assert.equal((await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp, box: 1 - mine })).sent, false, "the other box never takes this lead");
+  const r = await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp, box: mine });
+  assert.equal(r.sent, true);
+  assert.equal(smtp.sent[0].o.user, mine ? "two@gmail.com" : c.boxes[0].user);
+  assert.equal(outreachRamp(Date.parse("2026-11-04T12:00:00Z")), 0);
+  assert.equal(outreachRamp(Date.parse("2026-11-05T12:00:00Z")), 10);
+  assert.equal(outreachRamp(Date.parse("2026-11-12T12:00:00Z")), 25);
+  assert.equal(outreachRamp(Date.parse("2026-11-19T12:00:00Z")), 50);
+  assert.equal(brakeReason(19, 5, 5), "");
+  assert.match(brakeReason(40, 3, 0), /bounces/);
+  assert.match(brakeReason(40, 0, 2), /stop/);
+  assert.equal(brakeReason(40, 2, 1), "");
+});
 test("Gmail refusing the password pauses mail until a new one is saved", async () => {
   const e = mkEnv();
   await ready(e);

@@ -16,11 +16,11 @@ database_id = "adca3e58-93ed-4e44-8a7d-b818055a30db"
 SITE_URL = "https://jacaranda-labs.simalidudu.workers.dev"
 FROM_NAME = "Courage Garikai"
 AUTO_OUTREACH = "on"         # also switchable from the console
-DAILY_CAP = "10"             # personal emails a day (first touches + follow-ups)
-HOURLY_CAP = "3"
-SEND_START_UTC = "13"        # weekdays 13:00-17:00 UTC = morning in New York, afternoon in London
-SEND_END_UTC = "17"
-FOLLOWUP_DAYS = "5"          # one follow-up, then silence
+DAILY_CAP = "50"             # ceiling across both boxes; the ramp (10/25/50 from 5 Nov 2026) binds first
+HOURLY_CAP = "6"             # per box
+SEND_START_UTC = "8"         # weekdays 08:00-18:00 UTC: Europe, Africa and the US morning
+SEND_END_UTC = "18"
+FOLLOWUP_DAYS = "7"          # outreach v2: T1 (no links), T2 day 7 (links), T3 day 14, then silence
 FRESH_DAYS = "10"            # never write about a launch older than this
 MA_CHECKOUT_URL = ""         # Whop checkout for the audit; empty = "Checkout opens soon"
 # Secrets (wrangler secret put): ADMIN_PASSWORD, SIGNING_KEY

@@ -66,7 +66,7 @@ async function admin(req, env, url, ctx) {
   if (p === "/admin/settings") {
     for (const k of ["postal_address", "gmail_user"]) if (k in f) await setSetting(env, k, String(f[k]).trim().slice(0, 300));
     if (f.gmail_pass && String(f.gmail_pass).trim()) { await setSetting(env, "gmail_pass", String(f.gmail_pass).replace(/\s+/g, "")); await setSetting(env, "mail_paused", ""); }
-    if ("daily_cap" in f) await setSetting(env, "daily_cap", String(Math.max(0, Math.min(20, Number(f.daily_cap) || 0))));
+    if ("daily_cap" in f) await setSetting(env, "daily_cap", String(Math.max(0, Math.min(60, Number(f.daily_cap) || 0))));
     await setSetting(env, "auto_outreach", f.auto_outreach === "on" ? "on" : "off");
     if (f.resume) await setSetting(env, "mail_paused", "");
     await logEvent(env, "settings", "saved from the console");

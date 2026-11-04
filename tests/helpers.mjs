@@ -15,7 +15,7 @@ export function d1() {
 }
 
 export function env(extra = {}) {
-  return { DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", ...extra };
+  return { DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", OUTREACH_START: "2020-01-01", ...extra };
 }
 
 /** routes: { "https://x/path": {status, body, headers} | (init)=>Response } ; unknown URL -> 404 */
@@ -45,17 +45,24 @@ export function fakeSmtp() {
 }
 
 /** repliedFrom: addresses that "replied"; bounceText: text of a mailer-daemon message */
-export function fakeImap({ repliedFrom = [], bounceText = "" } = {}) {
-  const open = async () => ({
-    async examine() {},
-    async uidSearch(q) {
-      if (/mailer-daemon/i.test(q)) return bounceText ? [99] : [];
-      const m = q.match(/FROM "([^"]+)"/);
-      return m && repliedFrom.includes(m[1]) ? [7] : [];
-    },
-    async fetchText() { return [{ uid: 99, text: bounceText }]; },
-    async logout() {},
-  });
+export function fakeImap({ repliedFrom = [], bounceText = "", texts = {} } = {}) {
+  const opened = [];
+  const open = async (o) => {
+    opened.push(o.user);
+    let last = "";
+    return {
+      async examine() {},
+      async uidSearch(q) {
+        if (/mailer-daemon/i.test(q)) { last = "bounce"; return bounceText ? [99] : []; }
+        const m = q.match(/FROM "([^"]+)"/);
+        last = m ? m[1] : "";
+        return m && (repliedFrom.includes(m[1]) || m[1] in texts) ? [7] : [];
+      },
+      async fetchText(uids) { return uids.includes(99) ? [{ uid: 99, text: bounceText }] : [{ uid: 7, text: texts[last] ?? "Thanks, tell me more." }]; },
+      async logout() {},
+    };
+  };
+  open.opened = opened;
   return open;
 }
 

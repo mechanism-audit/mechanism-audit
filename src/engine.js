@@ -8,7 +8,8 @@
 // No finding -> no message. No published email -> a ready draft in the console (contact form / LinkedIn).
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
-import { firstTouch, followUp, manualDraft, withPostal } from "./compose.js";
+import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
+import { decodeBody, ownWords, isStop, isAutoReply, boxIndex } from "./replies.js";
 import { SmtpSession, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
@@ -23,17 +24,35 @@ export function config(env, s = {}) {
     postal: String(s.postal_address || env.POSTAL_ADDRESS || "").trim(),
     gmailUser: String(s.gmail_user || env.GMAIL_USER || "").trim(),
     gmailPass: String(s.gmail_pass || env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, ""),
+    // outreach v2 (owner 2026-11-04): two personal Gmail boxes; each lead stays on one box (boxIndex)
+    boxes: [
+      { user: String(s.gmail_user || env.GMAIL_USER || "").trim(), pass: String(s.gmail_pass || env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "") },
+      { user: String(s.gmail2_user || env.GMAIL2_USER || "").trim(), pass: String(s.gmail2_pass || env.GMAIL2_APP_PASSWORD || "").replace(/\s+/g, "") },
+    ].filter((b) => b.user && b.pass),
     paused: s.mail_paused || "",
-    daily: num(s.daily_cap, num(env.DAILY_CAP, 10)),
-    hourly: num(env.HOURLY_CAP, 3),
-    startH: num(env.SEND_START_UTC, 13),
-    endH: num(env.SEND_END_UTC, 17),
-    followDays: num(env.FOLLOWUP_DAYS, 5),
+    // the day's cap is the ramp (10/25/50 from 5 Nov 2026), never above the console/env cap
+    dailyCap: num(s.daily_cap, num(env.DAILY_CAP, 50)),
+    daily: Math.min(num(s.daily_cap, num(env.DAILY_CAP, 50)), outreachRamp(Date.now(), env.OUTREACH_START || undefined)),
+    hourly: num(env.HOURLY_CAP, 6),
+    startH: num(env.SEND_START_UTC, 8),
+    endH: num(env.SEND_END_UTC, 18),
+    followDays: num(env.FOLLOWUP_DAYS, 7),
     freshDays: num(env.FRESH_DAYS, 10),
     fromName: env.FROM_NAME || "Courage Garikai",
     imapOkAt: s.imap_ok_at || "",
     site: String(env.SITE_URL || "").replace(/\/$/, ""),
   };
+}
+
+export function outreachRamp(now = Date.now(), start = "2026-11-05") {
+  const days = Math.floor((now - Date.parse(`${start}T00:00:00Z`)) / DAY);
+  return days < 0 ? 0 : days < 7 ? 10 : days < 14 ? 25 : 50;
+}
+export function brakeReason(sent, bounced, stops) {
+  if (sent < 20) return "";
+  if (bounced / sent > 0.05) return `brake: ${bounced} bounces in ${sent} sends this week (over 5%)`;
+  if (stops / sent > 0.03) return `brake: ${stops} stop replies in ${sent} sends this week (over 3%)`;
+  return "";
 }
 
 /** Everything that must be true before a single email leaves. */
@@ -105,42 +124,57 @@ export async function scanSome(env, { fetcher = fetch, n = 2, now = Date.now() }
 
 // ---------------------------------------------------------------- 3. replies + bounces (read-only IMAP)
 export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), now = Date.now() } = {}) {
-  const { results } = await env.DB.prepare("SELECT id, email, first_at FROM leads WHERE status IN ('contacted','followed') AND email != '' AND first_at >= ? ORDER BY first_at DESC LIMIT 25")
-    .bind(new Date(now - 21 * DAY).toISOString()).all();
-  if (!results || !results.length) { await setSetting(env, "imap_ok_at", new Date(now).toISOString()); c.imapOkAt = new Date(now).toISOString(); return { checked: 0 }; }
-  const imap = await open({ host: env.IMAP_HOST || "imap.gmail.com", user: c.gmailUser, pass: c.gmailPass });
-  const replied = [];
-  const bounced = [];
-  try {
-    await imap.examine("INBOX");
-    const oldest = results.reduce((m, l) => Math.min(m, Date.parse(l.first_at)), now);
-    const since = imapDate(new Date(oldest - DAY));
-    for (const l of results) {
-      const uids = await imap.uidSearch(`SINCE ${since} FROM "${l.email.replace(/"/g, "")}"`);
-      if (uids.length) replied.push(l);
-    }
-    const bUids = (await imap.uidSearch(`SINCE ${since} FROM "mailer-daemon"`)).slice(-10);
-    if (bUids.length) {
-      const texts = (await imap.fetchText(bUids)).map((m) => m.text.toLowerCase()).join("\n");
-      for (const l of results) if (!replied.includes(l) && texts.includes(l.email.toLowerCase())) bounced.push(l);
-    }
-  } finally { await imap.logout(); }
-  await setSetting(env, "imap_ok_at", new Date(now).toISOString());
-  c.imapOkAt = new Date(now).toISOString();
+  const { results } = await env.DB.prepare("SELECT id, email, first_at, status FROM leads WHERE status IN ('contacted','followed','nudged') AND email != '' AND first_at >= ? ORDER BY first_at DESC LIMIT 40")
+    .bind(new Date(now - 30 * DAY).toISOString()).all();
+  const stamp = async () => { await setSetting(env, "imap_ok_at", new Date(now).toISOString()); c.imapOkAt = new Date(now).toISOString(); };
+  if (!results || !results.length) { await stamp(); return { checked: 0, replied: 0, bounced: 0 }; }
+  const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
+  const replied = [], stopped = [], bounced = [];
+  for (let i = 0; i < boxes.length; i++) {
+    const mine = results.filter((l) => boxIndex(l.email, boxes.length) === i);
+    if (!mine.length) continue;
+    const imap = await open({ host: env.IMAP_HOST || "imap.gmail.com", user: boxes[i].user, pass: boxes[i].pass });
+    try {
+      await imap.examine("INBOX");
+      const oldest = mine.reduce((m, l) => Math.min(m, Date.parse(l.first_at)), now);
+      const since = imapDate(new Date(oldest - DAY));
+      for (const l of mine) {
+        const uids = await imap.uidSearch(`SINCE ${since} FROM "${l.email.replace(/"/g, "")}"`);
+        if (!uids.length) continue;
+        const msg = (await imap.fetchText(uids.slice(-1), 6000))[0];
+        const words = ownWords(decodeBody(msg ? msg.text : ""));
+        if (words && isAutoReply(words) && !isStop(words)) continue; // out-of-office: the sequence carries on
+        (words && isStop(words) ? stopped : replied).push({ ...l, words });
+      }
+      const bUids = (await imap.uidSearch(`SINCE ${since} FROM "mailer-daemon"`)).slice(-10);
+      if (bUids.length) {
+        const texts = (await imap.fetchText(bUids)).map((m) => decodeBody(m.text).toLowerCase()).join("\n");
+        for (const l of mine) if (!replied.some((r) => r.id === l.id) && !stopped.some((r) => r.id === l.id) && texts.includes(l.email.toLowerCase())) bounced.push(l);
+      }
+    } finally { await imap.logout(); }
+  }
+  await stamp();
   for (const l of replied) {
-    await env.DB.prepare("UPDATE leads SET status='replied', replied_at=?, updated_at=? WHERE id=?").bind(nowIso(), nowIso(), l.id).run();
-    await logEvent(env, "reply", `${l.email} replied. Over to you: answer it from Gmail.`);
+    // T1 had no links: a real reply to it is owed the links (sendNext picks status 'reply_link' first, same thread)
+    const owed = l.status === "contacted" && l.words;
+    await env.DB.prepare("UPDATE leads SET status=?, replied_at=?, note=?, updated_at=? WHERE id=?").bind(owed ? "reply_link" : "replied", nowIso(), String(l.words || "").slice(0, 300), nowIso(), l.id).run();
+    await logEvent(env, "reply", `${l.email} replied${owed ? " (the links go back automatically, in-thread)" : ""}. Over to you: answer it from Gmail.`);
+  }
+  for (const l of stopped) {
+    await env.DB.prepare("UPDATE leads SET status='unsubscribed', replied_at=?, updated_at=? WHERE id=?").bind(nowIso(), nowIso(), l.id).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'reply-stop', ?)").bind(l.email.toLowerCase(), nowIso()).run();
+    await logEvent(env, "stop", `${l.email} asked not to be contacted again.`);
   }
   for (const l of bounced) {
     await env.DB.prepare("UPDATE leads SET status='bounced', updated_at=? WHERE id=?").bind(nowIso(), l.id).run();
     await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'bounced', ?)").bind(l.email.toLowerCase(), nowIso()).run();
   }
-  return { checked: results.length, replied: replied.length, bounced: bounced.length };
+  return { checked: results.length, replied: replied.length, stopped: stopped.length, bounced: bounced.length };
 }
 
-// ---------------------------------------------------------------- 4. send (one per tick)
+// ---------------------------------------------------------------- 4. send (one per box per tick)
 async function sentCounts(env, now) {
-  const r = await env.DB.prepare("SELECT SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS day, SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS hour FROM outbox WHERE status='sent' AND kind IN ('first','follow')")
+  const r = await env.DB.prepare("SELECT SUM(CASE WHEN sent_at >= ? AND kind IN ('first','follow','nudge') THEN 1 ELSE 0 END) AS day, SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS hour FROM outbox WHERE status='sent'")
     .bind(`${today(new Date(now))}T00:00:00`, new Date(now - 3600e3).toISOString()).first();
   return { day: Number(r && r.day || 0), hour: Number(r && r.hour || 0) };
 }
@@ -149,62 +183,85 @@ async function suppressed(env, email) {
   const r = await env.DB.prepare("SELECT target FROM suppress WHERE target IN (?, ?) LIMIT 1").bind(e, `@${e.split("@")[1]}`).first();
   return !!r;
 }
+async function weekBrake(env, now) {
+  const since = new Date(now - 7 * DAY).toISOString();
+  const r = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM outbox WHERE status='sent' AND kind IN ('first','follow','nudge') AND sent_at >= ?) AS sent,
+    (SELECT COUNT(*) FROM suppress WHERE reason='bounced' AND at >= ?) AS bounced, (SELECT COUNT(*) FROM suppress WHERE reason IN ('reply-stop','unsubscribed') AND at >= ?) AS stops`).bind(since, since, since).first();
+  return brakeReason(Number(r && r.sent || 0), Number(r && r.bounced || 0), Number(r && r.stops || 0));
+}
 
-/** Pick the next message owed: a due follow-up first, then the best fresh first touch. Pure DB read. */
-export async function nextMessage(env, c, now = Date.now()) {
-  // a follow-up only goes out if the inbox was checked for a reply in the last 2 hours
+/** The next message owed on one box: a link reply, then T2 (day 7), then T3 (day 14), then the best fresh T1. */
+export async function nextMessage(env, c, now = Date.now(), box = 0) {
+  const n = Math.max(1, (c.boxes || []).length);
+  const mine = (rows) => (rows || []).find((l) => boxIndex(l.email, n) === box) || null;
+  const pick = async (sql, ...b) => mine((await env.DB.prepare(sql).bind(...b).all()).results);
+  const link = await pick("SELECT * FROM leads WHERE status='reply_link' ORDER BY replied_at LIMIT 20");
+  if (link) return { kind: "link", lead: link };
+  // T2/T3 only go out if the inbox was checked for a reply in the last 2 hours
   const inboxFresh = c.imapOkAt && now - Date.parse(c.imapOkAt) < 2 * 3600e3;
-  const due = !inboxFresh ? null : await env.DB.prepare("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? ORDER BY first_at LIMIT 1")
-    .bind(new Date(now - c.followDays * DAY).toISOString()).first();
-  if (due) return { kind: "follow", lead: due };
-  const fresh = await env.DB.prepare("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? ORDER BY priority DESC, posted_at DESC LIMIT 1")
-    .bind(new Date(now - c.freshDays * DAY).toISOString()).first();
+  if (inboxFresh) {
+    const due = new Date(now - c.followDays * DAY).toISOString();
+    const t2 = await pick("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? ORDER BY first_at LIMIT 20", due);
+    if (t2) return { kind: "follow", lead: t2 };
+    const t3 = await pick("SELECT * FROM leads WHERE status='followed' AND follow_at <= ? ORDER BY follow_at LIMIT 20", due);
+    if (t3) return { kind: "nudge", lead: t3 };
+  }
+  if (await weekBrake(env, now)) return null;
+  const fresh = await pick("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? ORDER BY priority DESC, posted_at DESC LIMIT 20", new Date(now - c.freshDays * DAY).toISOString());
   return fresh ? { kind: "first", lead: fresh } : null;
 }
 
-export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => SmtpSession.open(o) } = {}) {
+export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => SmtpSession.open(o), box = 0 } = {}) {
   const b = blockers(c);
   if (b.length) return { sent: false, why: `waiting for: ${b.join("; ")}` };
   if (!inWindow(c, new Date(now))) return { sent: false, why: "outside the sending window" };
+  const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
+  const from = boxes[box];
+  if (!from) return { sent: false, why: "no such box" };
   const k = await sentCounts(env, now);
-  if (k.day >= c.daily) return { sent: false, why: `daily cap reached (${k.day}/${c.daily})` };
-  if (k.hour >= c.hourly) return { sent: false, why: `hourly cap reached (${k.hour}/${c.hourly})` };
-  const nm = await nextMessage(env, c, now);
+  const hourly = c.hourly * boxes.length;
+  if (k.hour >= hourly) return { sent: false, why: `hourly cap reached (${k.hour}/${hourly})` };
+  const nm = await nextMessage(env, c, now, box);
   if (!nm) return { sent: false, why: "nothing owed" };
   const { lead, kind } = nm;
+  if (kind !== "link" && k.day >= c.daily) return { sent: false, why: `daily cap reached (${k.day}/${c.daily})` };
   if (await suppressed(env, lead.email)) {
     await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
     return { sent: false, why: "suppressed" };
   }
   const findings = JSON.parse(lead.findings || "[]");
   const unsub = `${c.site}/u?e=${encodeURIComponent(lead.email)}&t=${await unsubToken(env, lead.email)}`;
-  const msg = kind === "first" ? firstTouch(lead, findings, env, unsub) : followUp(lead, findings, env, unsub);
+  const msg = (kind === "first" ? firstTouch : kind === "follow" ? followUp : kind === "nudge" ? nudge : linkReply)(lead, findings, env);
   const text = withPostal(msg.text, c.postal);
   const msgId = `<${crypto.randomUUID()}@jacarandalabs.pages.dev>`;
+  const threaded = kind !== "first" && lead.first_msgid;
   const mime = buildMime({
-    from: c.gmailUser, fromName: `${c.fromName}, Jacaranda Labs`, to: lead.email, subject: msg.subject, text,
-    messageId: msgId, listUnsubscribe: unsub, listUnsubscribeMailto: c.gmailUser,
-  }).replace("MIME-Version: 1.0", kind === "follow" && lead.first_msgid ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
+    from: from.user, fromName: `${c.fromName}, Jacaranda Labs`, to: lead.email, subject: msg.subject, text,
+    messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
+  }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
   let status = "sent";
   let error = "";
   try {
-    const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: c.gmailUser, pass: c.gmailPass, helo: "jacarandalabs.pages.dev" });
-    try { await s.send(c.gmailUser, lead.email, mime); } finally { await s.quit(); }
+    const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "jacarandalabs.pages.dev" });
+    try { await s.send(from.user, lead.email, mime); } finally { await s.quit(); }
   } catch (e) {
     status = "failed";
     error = String(e && e.message || e).slice(0, 300);
-    if (e && e.failure === "auth") await setSetting(env, "mail_paused", "Gmail refused the app password. Paste a fresh one in Settings.");
-    else if (e && e.failure === "policy") await setSetting(env, "mail_paused", `Gmail limit or policy refusal at ${nowIso()}. Resume in Settings after a few hours.`);
+    if (e && e.failure === "auth") await setSetting(env, "mail_paused", `Gmail refused the app password for ${from.user}. Paste a fresh one in Settings.`);
+    else if (e && e.failure === "policy") await setSetting(env, "mail_paused", `Gmail limit or policy refusal on ${from.user} at ${nowIso()}. Resume in Settings after a few hours.`);
   }
   await env.DB.prepare("INSERT INTO outbox (lead_id, kind, to_email, subject, body, status, error, message_id, created_at, sent_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
     .bind(lead.id, kind, lead.email, msg.subject, text, status, error, msgId, nowIso(), status === "sent" ? new Date(now).toISOString() : null).run();
   if (status === "sent") {
-    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=?").bind(new Date(now).toISOString(), msgId, nowIso(), lead.id).run();
-    else await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=?").bind(new Date(now).toISOString(), nowIso(), lead.id).run();
+    const t = new Date(now).toISOString();
+    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=?").bind(t, msgId, nowIso(), lead.id).run();
+    else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=?").bind(t, nowIso(), lead.id).run();
+    else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
+    else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
   } else if (e_isRecipient(error)) {
     await env.DB.prepare("UPDATE leads SET status='bounced', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
   }
-  return { sent: status === "sent", kind, to: lead.email, error };
+  return { sent: status === "sent", kind, to: lead.email, from: from.user, error };
 }
 const e_isRecipient = (err) => /SMTP rcpt 5\d\d/.test(err);
 
@@ -235,10 +292,16 @@ export async function tick(env, { fetcher = fetch, now = Date.now(), force = fal
       catch (e) { report.replies = { error: e.message }; await logEvent(env, "error", `reply check: ${e.message}`); }
       await setSetting(env, "imap_hour", hourKey);
     }
-    // gentle jitter: about 6 in 10 ticks, so sends land at human, uneven times
-    if (force || Math.random() < 0.6) report.send = await sendNext(env, c, { now, smtpOpen });
+    // gentle jitter: about 6 in 10 ticks per box, so sends land at human, uneven times; each box sends its own leads
+    const nb = Math.max(1, c.boxes.length);
+    for (let box = 0; box < nb; box++) {
+      if (!(force || Math.random() < 0.6)) continue;
+      const r = await sendNext(env, c, { now, smtpOpen, box });
+      if (!report.send || r.sent) report.send = r;
+      if (r.sent) await logEvent(env, "sent", `${r.kind} to ${r.to} from ${r.from}`);
+      if (!r.sent && /cap reached|waiting for|paused/.test(r.why || "")) break;
+    }
   } else report.send = { sent: false, why: ready ? "outside the sending window" : `waiting for: ${blockers(c).join("; ")}` };
-  if (report.send && report.send.sent) await logEvent(env, "sent", `${report.send.kind} to ${report.send.to}`);
   return report;
 }
 

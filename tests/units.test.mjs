@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { aiSignal, productName, siteOf, leadFromHit, emailsFromText } from "../src/hunt.js";
 import { robotsAllows, parsePage, pageFindings, pickEmail, internalLinks, scanSite } from "../src/scan.js";
-import { firstTouch, followUp, manualDraft, withPostal, BOOK_URL } from "../src/compose.js";
+import { firstTouch, followUp, manualDraft, withPostal, BOOK_URL, nudge, linkReply } from "../src/compose.js";
 import { seal, unseal, unsubToken } from "../src/lib.js";
 import { fakeWeb } from "./helpers.mjs";
 
@@ -159,22 +159,26 @@ const F = [{ code: "broken_links", short: "a link on the home page returns 404",
   { code: "no_preview", short: "no link preview", detail: "the home page has no preview image", evidence: "https://sendly.io/" }];
 const ENV = { SITE_URL: "https://desk.example" };
 
-test("first touch: the five petals, the finding, the book, the founding price, an easy no, unsubscribe, no em dashes", () => {
-  const m = firstTouch(LEAD, F, ENV, "https://desk.example/u?e=a&t=b");
+test("first touch (v2): the five petals, the finding, the book by name, the founding price, an easy no, reply stop, NO links, no em dashes", () => {
+  const m = firstTouch(LEAD, F, ENV);
   const t = withPostal(m.text, "1 Main St, Harare");
   assert.match(m.subject, /^Sendly: a link on the home page returns 404$/);
-  for (const must of ["Congratulations on launching Sendly on Hacker News", "sendly.io/docs", "with Cursor", BOOK_URL, "$450 instead of $1,200", "https://desk.example/mechanism-audit", "no reply is needed", "1 Main St, Harare", "https://desk.example/u?e=a&t=b"]) assert.ok(t.includes(must), must);
+  for (const must of ["Congratulations on launching Sendly on Hacker News", "/docs", "with Cursor", "Proof of Mechanism", "$450 instead of $1,200", "no reply is needed", "1 Main St, Harare", 'reply "stop"']) assert.ok(t.includes(must), must);
+  for (const never of ["http://", "https://", "www.", BOOK_URL, "/mechanism-audit", "/u?e="]) assert.ok(!t.includes(never), never);
   assert.ok(!/[\u2014]/.test(t + m.subject), "em dash");
   assert.ok(!t.includes("{{POSTAL}}"));
 });
-
-test("follow-up brings something new (second finding, else the self-check) and promises silence", () => {
-  const a = followUp(LEAD, F, ENV, "u");
-  assert.ok(a.text.includes("no preview image") && a.text.includes("This is my last note"));
+test("follow-up (day 7) carries the links and something new; the nudge (day 14) is short and final; the link reply has everything", () => {
+  const a = followUp(LEAD, F, ENV);
+  assert.ok(a.text.includes("no preview image") && a.text.includes("https://desk.example/mechanism-audit") && a.text.includes(BOOK_URL));
   assert.ok(a.subject.startsWith("Re: Sendly:"));
-  const b = followUp(LEAD, F.slice(0, 1), ENV, "u");
+  const b = followUp(LEAD, F.slice(0, 1), ENV);
   assert.ok(b.text.includes("https://desk.example/self-check"));
-  assert.ok(!/[\u2014]/.test(a.text + b.text));
+  const n = nudge(LEAD, F, ENV);
+  assert.ok(n.text.includes("I won't write again") && n.subject.startsWith("Re: Sendly:") && n.text.length < 600);
+  const l = linkReply(LEAD, F, ENV);
+  for (const must of ["https://desk.example/mechanism-audit", BOOK_URL, "https://desk.example/self-check"]) assert.ok(l.text.includes(must), must);
+  assert.ok(!/[\u2014]/.test(a.text + b.text + n.text + l.text));
 });
 
 test("only what the founder said is repeated back: mention-level leads get the neutral line", () => {
