@@ -44,7 +44,7 @@ export function offerPage(env) {
 <p class="muted">Questions first? Write to <a href="mailto:couragegarikai@atomicmail.io">couragegarikai@atomicmail.io</a>. A free 15-minute call is always on offer.</p>`, { desc: "A 5-day written audit for products built fast or with AI coding agents: every promise on your site traced to the code that keeps it. $450 founding price." });
 }
 
-const CHECKS = [
+export const CHECKS = [
   ["List every promise on your home page.", "For each one, can you open the file or the service that keeps it? Circle the ones where you can't."],
   ["Click every button on your pricing page while logged out.", "Does each one land somewhere real: a checkout, a form, a page that exists?"],
   ["Sign up with an email address you have never used.", "Did the welcome or verification email arrive within a minute? Does password reset work end to end?"],

@@ -53,23 +53,24 @@ export function firstTouch(lead, findings, env) {
   return { subject: subj(lead, findings), text };
 }
 
-/** T2, day 7 with no reply, same thread: the links, plus something new (a second finding, or the free self-check). */
+/** T2, day 7 with no reply, same thread: a gift first (the attached brief), then the links. */
 export function followUp(lead, findings, env) {
   const site = String(env.SITE_URL || "").replace(/\/$/, "");
   const second = findings[1];
   const fresh = second
-    ? `While I was looking, I also noticed ${second.detail}. I didn't want to put two things in one email.`
-    : `There is also a free self-check founders can run on their own product in about fifteen minutes, no sign-up: ${site}/self-check. It's the first pass of the audit, so you can see for yourself whether the full version is worth it.`;
+    ? `It also covers something I left out of my first note so it wouldn't be two things at once: ${second.detail}.`
+    : `The ten checks in it are the same ones on the free self-check page, ${site}/self-check, if you'd rather tick them on screen.`;
   const text = dashFree([
     "Hi again,", "",
-    `A short follow-up on ${lead.product}, with the links I mentioned.`, "",
-    `The audit (the first five clients pay $450 instead of $1,200): ${offerUrl(env)}`,
-    `The book, Proof of Mechanism: ${BOOK_URL}`, "",
+    `I didn't want my last note to be all question and no help, so I made something for ${lead.product}: the attached one-page brief. It lists what I found on ${lead.domain}, why each item matters once paying customers arrive, and ten checks you can run yourself in fifteen minutes. You don't need me for any of it.`, "",
     fresh, "",
+    `If the brief raises more questions than it answers, that is exactly what the audit is for: every promise on your site traced to the code that keeps it, in writing, in five days. The first five clients pay $450 instead of $1,200: ${offerUrl(env)}`,
+    `The book behind the method, Proof of Mechanism: ${BOOK_URL}`, "",
+    "Either way, I hope it saves you a bad morning.", "",
     SIGN, "{{POSTAL}}", "",
     STOP,
   ].join("\n"));
-  return { subject: reSubj(lead, findings), text };
+  return { subject: reSubj(lead, findings), text, brief: true };
 }
 
 /** T3, day 14 with no reply: one last short nudge, then silence. */

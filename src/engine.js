@@ -10,6 +10,7 @@ import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./h
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
 import { decodeBody, ownWords, boxIndex, classifyInbound } from "./replies.js";
+import { briefPdf } from "./brief.js";
 import { SmtpSession, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
@@ -252,6 +253,7 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const mime = buildMime({
     from: from.user, fromName: `${c.fromName}, Jacaranda Labs`, to: lead.email, subject: msg.subject, text,
     messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
+    ...(msg.brief ? { attachments: [briefPdf(lead, findings, env, c.postal)] } : {}),
   }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
   let status = "sent";
   let error = "";

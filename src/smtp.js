@@ -1,3 +1,4 @@
+import { mixedBody } from "./pdf.js";
 // Jacaranda Labs mail wire: TLS sockets, SMTPS 465 and plain-text MIME.
 // Ported from DeskOS worker/src/mail.js (the AttestOS pattern), unchanged except: readBytes() for IMAP literals,
 // HELO name, and no lanes (this Worker has exactly one Gmail box).
@@ -194,6 +195,12 @@ export function buildMime(m) {
     const t = [m.listUnsubscribeMailto ? `<mailto:${clean(m.listUnsubscribeMailto)}?subject=unsubscribe>` : "", m.listUnsubscribe ? `<${clean(m.listUnsubscribe)}>` : ""].filter(Boolean);
     h.push(`List-Unsubscribe: ${t.join(", ")}`);
     if (m.listUnsubscribe) h.push("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+  }
+  if (m.attachments && m.attachments.length) {
+    // the day-7 brief (owner 2026-11-04): multipart/mixed, the plain text first
+    const mb = mixedBody(m.text, m.attachments);
+    h.push(`Content-Type: ${mb.contentType}`);
+    return `${h.join("\r\n")}\r\n\r\n${mb.body}`;
   }
   h.push('Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64");
   return `${h.join("\r\n")}\r\n\r\n${b64Body(m.text)}\r\n`;
