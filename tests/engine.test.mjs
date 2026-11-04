@@ -187,6 +187,19 @@ test("stop replies suppress; out-of-office replies leave the sequence running", 
   assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "unsubscribed");
   assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hello@sendly.dev' AND reason='reply-stop'").first());
 });
+test("delivery problems are never stops: no-longer-monitored and mailbox-full end quietly; full DSNs are not bounces", async () => {
+  const e = mkEnv();
+  await ready(e);
+  await contacted(e, TUESDAY - 2 * DAY);
+  await e.DB.prepare("INSERT INTO leads (source, source_id, product, url, domain, status, findings, email, posted_at, created_at, first_at) VALUES ('hn','f','Full','https://full.io/','full.io','contacted','[]','x@full.io',?,?,?)").bind(iso(TUESDAY - 3 * DAY), iso(TUESDAY), iso(TUESDAY - 2 * DAY)).run();
+  const c = config(e, await getSettings(e));
+  const r = await checkReplies(e, c, { open: fakeImap({
+    texts: { "hello@sendly.dev": "No longer monitored. Please write to team@sendly.dev.\n\nOn Tue, 3 Nov 2026 Courage wrote:\n> reply \"stop\"" },
+    bounceText: "The recipient's mailbox is full and can't accept messages now. x@full.io 552 5.2.2 Reply stop" }), now: TUESDAY });
+  assert.deepEqual([r.replied, r.stopped, r.bounced, r.undeliverable], [0, 0, 0, 2]);
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='sendly.dev'").first()).status, "undeliverable");
+  assert.equal((await e.DB.prepare("SELECT COUNT(*) AS n FROM suppress WHERE reason IN ('reply-stop','bounced')").first()).n, 0, "nothing counts toward the brake");
+});
 test("two boxes: each lead stays on one box; ramp and brake", async () => {
   const { boxIndex } = await import("../src/replies.js");
   const { outreachRamp, brakeReason } = await import("../src/engine.js");

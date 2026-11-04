@@ -9,7 +9,7 @@
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
-import { decodeBody, ownWords, isStop, isAutoReply, boxIndex } from "./replies.js";
+import { decodeBody, ownWords, boxIndex, classifyInbound } from "./replies.js";
 import { SmtpSession, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
@@ -129,7 +129,7 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
   const stamp = async () => { await setSetting(env, "imap_ok_at", new Date(now).toISOString()); c.imapOkAt = new Date(now).toISOString(); };
   if (!results || !results.length) { await stamp(); return { checked: 0, replied: 0, bounced: 0 }; }
   const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
-  const replied = [], stopped = [], bounced = [];
+  const replied = [], stopped = [], bounced = [], quiet = [];
   for (let i = 0; i < boxes.length; i++) {
     const mine = results.filter((l) => boxIndex(l.email, boxes.length) === i);
     if (!mine.length) continue;
@@ -142,14 +142,23 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
         const uids = await imap.uidSearch(`SINCE ${since} FROM "${l.email.replace(/"/g, "")}"`);
         if (!uids.length) continue;
         const msg = (await imap.fetchText(uids.slice(-1), 6000))[0];
-        const words = ownWords(decodeBody(msg ? msg.text : ""));
-        if (words && isAutoReply(words) && !isStop(words)) continue; // out-of-office: the sequence carries on
-        (words && isStop(words) ? stopped : replied).push({ ...l, words });
+        const text = decodeBody(msg ? msg.text : "");
+        const words = ownWords(text);
+        // Owner 2026-11-04: full / unavailable / unmonitored / left is a delivery problem, never a stop.
+        const kind = classifyInbound({ from: l.email, text }).kind;
+        if (kind === "auto") continue;                                  // out-of-office: the sequence carries on
+        if (kind === "soft" || kind === "gone") { quiet.push(l); continue; }
+        (kind === "stop" ? stopped : kind === "bounce" ? bounced : replied).push({ ...l, words });
       }
-      const bUids = (await imap.uidSearch(`SINCE ${since} FROM "mailer-daemon"`)).slice(-10);
+      const bUids = (await imap.uidSearch(`SINCE ${since} OR FROM "mailer-daemon" FROM "postmaster"`)).slice(-10);
       if (bUids.length) {
-        const texts = (await imap.fetchText(bUids)).map((m) => decodeBody(m.text).toLowerCase()).join("\n");
-        for (const l of mine) if (!replied.some((r) => r.id === l.id) && !stopped.some((r) => r.id === l.id) && texts.includes(l.email.toLowerCase())) bounced.push(l);
+        const reports = (await imap.fetchText(bUids)).map((m) => { const t = decodeBody(m.text); return { t: t.toLowerCase(), kind: classifyInbound({ from: "mailer-daemon@report", text: t }).kind }; });
+        const seen = (l) => [replied, stopped, bounced, quiet].some((a) => a.some((r) => r.id === l.id));
+        for (const l of mine) {
+          if (seen(l)) continue;
+          const hit = reports.find((r) => r.t.includes(l.email.toLowerCase()));
+          if (hit) (hit.kind === "bounce" ? bounced : quiet).push(l);   // only a rejected address counts as a bounce
+        }
       }
     } finally { await imap.logout(); }
   }
@@ -165,11 +174,16 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
     await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'reply-stop', ?)").bind(l.email.toLowerCase(), nowIso()).run();
     await logEvent(env, "stop", `${l.email} asked not to be contacted again.`);
   }
+  for (const l of quiet) {
+    // not a stop and not a bounce: the sequence ends quietly and nothing counts toward the brake
+    await env.DB.prepare("UPDATE leads SET status='undeliverable', updated_at=? WHERE id=?").bind(nowIso(), l.id).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'undeliverable', ?)").bind(l.email.toLowerCase(), nowIso()).run();
+  }
   for (const l of bounced) {
     await env.DB.prepare("UPDATE leads SET status='bounced', updated_at=? WHERE id=?").bind(nowIso(), l.id).run();
     await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'bounced', ?)").bind(l.email.toLowerCase(), nowIso()).run();
   }
-  return { checked: results.length, replied: replied.length, stopped: stopped.length, bounced: bounced.length };
+  return { checked: results.length, replied: replied.length, stopped: stopped.length, bounced: bounced.length, undeliverable: quiet.length };
 }
 
 // ---------------------------------------------------------------- 4. send (one per box per tick)
@@ -259,7 +273,9 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
     else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
   } else if (e_isRecipient(error)) {
-    await env.DB.prepare("UPDATE leads SET status='bounced', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
+    // a full / temporarily refusing mailbox is not a bounce (owner 2026-11-04)
+    const soft = /\b(5\.2\.2|4\.\d\.\d+)\b|mailbox (is )?full|over (the )?quota|quota exceeded|insufficient (storage|space)|temporar/i.test(error);
+    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=?").bind(soft ? "undeliverable" : "bounced", nowIso(), lead.id).run();
   }
   return { sent: status === "sent", kind, to: lead.email, from: from.user, error };
 }
