@@ -235,7 +235,7 @@ test("two boxes: each lead stays on one box; ramp and brake", async () => {
   assert.equal(outreachRamp(Date.parse("2026-11-12T12:00:00Z")), 25);
   assert.equal(outreachRamp(Date.parse("2026-11-19T12:00:00Z")), 50);
   assert.equal(brakeReason(19, 5, 5), "");
-  assert.match(brakeReason(40, 3, 0), /bounces/);
+  assert.equal(brakeReason(40, 20, 0), ""); // owner 2026-11-04: a wrong address is not a failure
   assert.match(brakeReason(40, 0, 2), /stop/);
   assert.equal(brakeReason(40, 2, 1), "");
 });
