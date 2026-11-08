@@ -57,7 +57,13 @@ jobs:
           git config user.name "mechanism-audit backup"
           git config user.email "press@attestos.invalid"
           git checkout -B backup
-          git add -A backups
-          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          # -f is mandatory: backups/*.sql is gitignored on main, and without the force this step
+          # silently committed nothing and still reported success.
+          git add -f -A backups
+          if git diff --cached --quiet; then
+            echo "::error::the dump was not staged - the backup did not happen"
+            exit 1
+          fi
+          git diff --cached --name-only
           git commit -m "backup: D1 export $STAMP"
           git push -f origin backup
