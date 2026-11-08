@@ -2,7 +2,10 @@ name = "jacaranda-labs"
 main = "src/index.js"
 compatibility_date = "2025-10-01"
 workers_dev = true
-# Jacaranda Labs home for the Mechanism Audit (Cloudflare account "simalidudu", 0c6059d9...).
+# Jacaranda Labs home for the Mechanism Audit.
+# Moved 2026-11-07 to its own accounts: Cloudflare account "mechanism-audit"
+# (6279f88d794e9d0e7da16811cdf44838, Mechanismaudit@atomicmail.io), GitHub mechanism-audit/mechanism-audit.
+# The previous deployment (account "simalidudu", 0c6059d9...) is untouched and still serving.
 
 [triggers]
 crons = ["*/10 * * * *"]
@@ -10,10 +13,10 @@ crons = ["*/10 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "jacaranda-labs"
-database_id = "adca3e58-93ed-4e44-8a7d-b818055a30db"
+database_id = "58dccdf1-7d85-4d8a-9d54-bc33a236aa24"
 
 [vars]
-SITE_URL = "https://jacaranda-labs.simalidudu.workers.dev"
+SITE_URL = "https://jacaranda-labs.jacaranda-labs.workers.dev"
 FROM_NAME = "Courage Garikai"
 AUTO_OUTREACH = "on"         # also switchable from the console
 DAILY_CAP = "50"             # ceiling across both boxes; the ramp (10/25/50 from 5 Nov 2026) binds first

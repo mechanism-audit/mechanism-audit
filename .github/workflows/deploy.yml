@@ -1,0 +1,54 @@
+name: deploy
+
+# Every push to main that passes the tests ships to production. This is the whole point of moving
+# the desk to its own accounts: nobody has to be awake, or hold a laptop, for the audit to run.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: apply schema (idempotent)
+        run: npx -y wrangler@4 d1 execute jacaranda-labs --remote --yes --file schema.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: deploy worker
+        run: npx -y wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: smoke test the public pages
+        run: |
+          set -e
+          base="$(grep -o 'https://[^"]*workers.dev' wrangler.toml | head -1)"
+          echo "base: $base"
+          for p in / /mechanism-audit /self-check; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 5 --retry-all-errors "$base$p")
+            echo "  $p -> $code"
+            [ "$code" = "200" ] || exit 1
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/admin")
+          echo "  /admin -> $code (401/302 expected: the console is password-gated)"
+          [ "$code" = "401" ] || [ "$code" = "302" ] || [ "$code" = "303" ]

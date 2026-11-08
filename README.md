@@ -2,8 +2,13 @@
 
 Finds founders who just launched, looks at their public site the way a careful visitor would, and, only when it finds something real, writes them one personal email about it (plus one follow-up that brings something new). Leads with no published email become ready-to-paste drafts for a contact form or LinkedIn, which is the only part a person sends.
 
-Repo: stpi-cloud/mechanism-audit (private). Live: https://jacaranda-labs.simalidudu.workers.dev (offer page `/mechanism-audit`, free `/self-check`, owner console `/admin`).
-Cloudflare account `simalidudu` (0c6059d9…), Worker `jacaranda-labs`, D1 `jacaranda-labs`.
+Repo: **mechanism-audit/mechanism-audit** (private) — its own GitHub account since 2026-11-07.
+Live: **https://jacaranda-labs.jacaranda-labs.workers.dev** (offer page `/mechanism-audit`, free `/self-check`, owner console `/admin`).
+Cloudflare account **mechanism-audit** (`6279f88d…`, Mechanismaudit@atomicmail.io), Worker `jacaranda-labs`, D1 `jacaranda-labs` (`58dccdf1…`).
+
+Every push to `main` runs the tests and, if they pass, applies `schema.sql` and deploys (`.github/workflows/deploy.yml`), then smoke-tests the three public pages. Repo secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+
+The previous deployment (account `simalidudu`, `0c6059d9…`) is **untouched and still serving**; its D1 holds the leads collected before the move and needs an export if you want them carried over (see MIGRATION.md).
 
 ## How it works (cron every 10 minutes, `src/engine.js`)
 1. **Hunt** (once a day after 05:00 UTC): Hacker News Show HN + Launch HN via the public Algolia API (`src/hunt.js`). Launches with their own website only; founders who say they built with Claude, Cursor, Lovable, Bolt, v0, Replit, Windsurf etc. rank first. Optional Product Hunt source with `PH_TOKEN`.
