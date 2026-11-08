@@ -18,7 +18,7 @@ on:
         required: false
         default: ""
       rails:
-        description: "Comma list: bsky,mastodon,nostr,discord,tumblr. Empty = all armed."
+        description: "Comma list: bsky,mastodon,nostr,discord,tumblr,pinterest. Empty = all armed."
         required: false
         default: ""
 
@@ -49,6 +49,8 @@ jobs:
           MA_TUMBLR_TOKEN: ${{ secrets.MA_TUMBLR_TOKEN }}
           MA_TUMBLR_TOKEN_SECRET: ${{ secrets.MA_TUMBLR_TOKEN_SECRET }}
           MA_TUMBLR_BLOG: ${{ secrets.MA_TUMBLR_BLOG }}
+          MA_BUFFER_TOKEN: ${{ secrets.MA_BUFFER_TOKEN }}
+          MA_PINTEREST_BOARD: ${{ secrets.MA_PINTEREST_BOARD }}
         run: python3 social.py verify
       - name: post
         if: github.event_name == 'workflow_dispatch' && inputs.text != ''
@@ -64,6 +66,8 @@ jobs:
           MA_TUMBLR_TOKEN: ${{ secrets.MA_TUMBLR_TOKEN }}
           MA_TUMBLR_TOKEN_SECRET: ${{ secrets.MA_TUMBLR_TOKEN_SECRET }}
           MA_TUMBLR_BLOG: ${{ secrets.MA_TUMBLR_BLOG }}
+          MA_BUFFER_TOKEN: ${{ secrets.MA_BUFFER_TOKEN }}
+          MA_PINTEREST_BOARD: ${{ secrets.MA_PINTEREST_BOARD }}
         run: |
           set -e
           args=(--text "${{ inputs.text }}")

@@ -136,3 +136,78 @@ class ExitCodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BufferTest(unittest.TestCase):
+    """The Buffer rail: one GraphQL call, a board that must be right, and an image a pin cannot live
+    without. All mocked — nothing here spends a real pin."""
+
+    def setUp(self):
+        self._env = dict(os.environ)
+        for k in list(os.environ):
+            if k.startswith("MA_"):
+                del os.environ[k]
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._env)
+        social._ORG.clear()
+
+    def test_not_armed_without_a_token(self):
+        self.assertNotIn("pinterest", social.armed())
+        ok, why = social.post_buffer("hi")
+        self.assertFalse(ok)
+        self.assertIn("skip", why)
+
+    def test_armed_with_a_token(self):
+        os.environ["MA_BUFFER_TOKEN"] = "t"
+        self.assertIn("pinterest", social.armed())
+
+    def test_pin_payload_names_the_board_and_carries_an_image(self):
+        os.environ["MA_BUFFER_TOKEN"] = "t"
+        os.environ["MA_PINTEREST_BOARD"] = "999"
+        seen = {}
+        def fake(query, variables=None):
+            seen["query"] = query
+            seen["vars"] = variables
+            if "organizations" in query:
+                return {"data": {"account": {"id": "a", "organizations": [{"id": "org1"}]}}}
+            if "channels(input" in query:
+                return {"data": {"channels": [{"id": "ch1", "service": "pinterest", "name": "mechanismaudit"}]}}
+            return {"data": {"createPost": {"post": {"id": "p1", "status": "sent"}}}}
+        with mock.patch.object(social, "_buffer", fake):
+            ok, detail = social.post_buffer("body", link="https://a.test", image="https://a.test/i.png", title="T")
+        self.assertTrue(ok, detail)
+        inp = seen["vars"]["input"]
+        self.assertEqual(inp["mode"], "shareNow")
+        self.assertEqual(inp["channelId"], "ch1")
+        self.assertEqual(inp["metadata"]["pinterest"]["boardServiceId"], "999")
+        self.assertEqual(inp["assets"][0]["image"]["url"], "https://a.test/i.png")
+
+    def test_board_is_discovered_when_not_configured(self):
+        os.environ["MA_BUFFER_TOKEN"] = "t"
+        calls = []
+        def fake(query, variables=None):
+            calls.append(query)
+            if "organizations" in query:
+                return {"data": {"account": {"id": "a", "organizations": [{"id": "org1"}]}}}
+            if "channels(input" in query:
+                return {"data": {"channels": [{"id": "ch1", "service": "pinterest", "name": "x"}]}}
+            if "PinterestMetadata" in query:
+                return {"data": {"channel": {"metadata": {"boards": [{"serviceId": "278801101871362052"}]}}}}
+            return {"data": {"createPost": {"post": {"id": "p", "status": "sent"}}}}
+        with mock.patch.object(social, "_buffer", fake):
+            ok, _ = social.post_buffer("body", image="https://a.test/i.png")
+        self.assertTrue(ok)
+        self.assertTrue(any("boards" in c for c in calls))
+
+    def test_no_pinterest_channel_is_a_clear_failure(self):
+        os.environ["MA_BUFFER_TOKEN"] = "t"
+        def fake(query, variables=None):
+            if "organizations" in query:
+                return {"data": {"account": {"organizations": [{"id": "org1"}]}}}
+            return {"data": {"channels": []}}
+        with mock.patch.object(social, "_buffer", fake):
+            ok, why = social.post_buffer("body")
+        self.assertFalse(ok)
+        self.assertIn("no pinterest channel", why)

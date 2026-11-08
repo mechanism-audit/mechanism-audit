@@ -16,6 +16,8 @@ Secrets (all optional; a rail is silent until its whole set exists):
     MA_DISCORD_WEBHOOK                            channel webhook URL
     MA_TUMBLR_CK, MA_TUMBLR_CS, MA_TUMBLR_TOKEN,
     MA_TUMBLR_TOKEN_SECRET, MA_TUMBLR_BLOG        OAuth 1.0a, blog as the dotted host
+    MA_BUFFER_TOKEN                               Buffer API token (GraphQL, api.buffer.com)
+    MA_PINTEREST_BOARD                            optional Pinterest board serviceId; discovered if absent
 
 Nothing here invents credentials: every function returns (ok, detail) and a missing secret is a
 skip, not an exception.
@@ -297,11 +299,86 @@ def post_tumblr(text: str, tags: list[str] | None = None) -> tuple[bool, str]:
     return True, str((resp.get("response") or {}).get("id", "posted"))
 
 
+# ----------------------------------------------------------------------------- buffer (Pinterest)
+BUFFER_GQL = "https://api.buffer.com"
+_ORG: dict[str, str] = {}
+
+
+def _buffer(query: str, variables: dict | None = None) -> dict:
+    tok = (os.environ.get("MA_BUFFER_TOKEN") or "").strip()
+    if not tok:
+        return {"errors": [{"message": "skip: MA_BUFFER_TOKEN not set"}]}
+    body = json.dumps({"query": query, **({"variables": variables} if variables else {})}).encode()
+    st, out = _req(BUFFER_GQL, body, {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}, "POST")
+    if st != 200:
+        return {"errors": [{"message": f"http {st}: {str(out)[:160]}"}]}
+    return out if isinstance(out, dict) else {"errors": [{"message": str(out)[:160]}]}
+
+
+def buffer_org() -> str:
+    """The organization id, cached: every Buffer call is scoped by it."""
+    if "id" in _ORG:
+        return _ORG["id"]
+    d = _buffer("{ account { id organizations { id name } } }")
+    orgs = (((d.get("data") or {}).get("account") or {}).get("organizations") or [])
+    if not orgs:
+        return ""
+    _ORG["id"] = orgs[0]["id"]
+    return _ORG["id"]
+
+
+def buffer_channels() -> list[dict]:
+    org = buffer_org()
+    if not org:
+        return []
+    d = _buffer('{ channels(input:{organizationId:"%s"}) { id name service displayName isDisconnected } }' % org)
+    return (d.get("data") or {}).get("channels") or []
+
+
+def pinterest_board(channel_id: str) -> str:
+    """The board's serviceId. Buffer needs it on every pin; a wrong one posts to no board."""
+    want = (os.environ.get("MA_PINTEREST_BOARD") or "").strip()
+    if want:
+        return want
+    d = _buffer('{ channel(input:{id:"%s"}) { metadata { ... on PinterestMetadata '
+                '{ boards { id serviceId name } } } } }' % channel_id)
+    ch = (d.get("data") or {}).get("channel") or {}
+    boards = ((ch.get("metadata") or {}).get("boards") or [])
+    return boards[0]["serviceId"] if boards else ""
+
+
+def post_buffer(text: str, link: str = "", image: str = "", title: str = "") -> tuple[bool, str]:
+    """Publish now to the first Pinterest channel on the account."""
+    if not (os.environ.get("MA_BUFFER_TOKEN") or "").strip():
+        return False, "skip: MA_BUFFER_TOKEN not set"
+    pins = [c for c in buffer_channels() if (c.get("service") or "").lower() == "pinterest"]
+    if not pins:
+        return False, "no pinterest channel on this Buffer account"
+    ch = pins[0]["id"]
+    board = pinterest_board(ch)
+    if not board:
+        return False, "no Pinterest board found for that channel"
+    inp: dict = {"channelId": ch, "text": text, "mode": "shareNow", "schedulingType": "automatic",
+                 "metadata": {"pinterest": {"boardServiceId": board, "title": (title or text)[:100],
+                                            "url": link or SITE}}}
+    if image:
+        inp["assets"] = [{"image": {"url": image, "metadata": {"altText": title or text[:200]}}}]
+    d = _buffer("mutation($input: CreatePostInput!) { createPost(input: $input) { "
+                "... on PostActionSuccess { post { id status } } ... on MutationError { message } } }",
+                {"input": inp})
+    if d.get("errors"):
+        return False, str(d["errors"])[:180]
+    res = (d.get("data") or {}).get("createPost") or {}
+    if "post" in res:
+        return True, f"pin {res['post'].get('id')} ({res['post'].get('status')})"
+    return False, str(res.get("message") or res)[:180]
+
+
 # ----------------------------------------------------------------------------- orchestration
 # names, not function objects: resolved through globals() at call time so a rail can be swapped in
 # a test (or patched in a hurry) without rebuilding the table
 RAILS = {"bsky": "post_bsky", "mastodon": "post_mastodon", "nostr": "post_nostr",
-         "discord": "post_discord", "tumblr": "post_tumblr"}
+         "discord": "post_discord", "tumblr": "post_tumblr", "pinterest": "post_buffer"}
 
 
 def armed() -> list[str]:
@@ -316,6 +393,8 @@ def armed() -> list[str]:
         out.append("discord")
     if tumblr_armed():
         out.append("tumblr")
+    if env("MA_BUFFER_TOKEN")[0]:
+        out.append("pinterest")
     return out
 
 
@@ -339,6 +418,10 @@ def post(text: str, link: str = "", tags: list[str] | None = None,
                 results[name] = post_bsky(full, link=link, tags=tags)
             elif name == "tumblr":
                 results[name] = post_tumblr(full, tags=tags)
+            elif name == "pinterest":
+                # a pin without an image is a broken card, so this rail always carries one
+                results[name] = post_buffer(full, link=link or SITE, image=f"{SITE}/assets/product-audit-1200.png",
+                                            title=text.split("\n")[0][:100])
             else:
                 results[name] = fn(full)
         except Exception as e:  # noqa: BLE001
@@ -371,6 +454,9 @@ def verify() -> dict:
         out["discord"] = f"webhook '{r.get('name')}' ch {r.get('channel_id')}" if st == 200 and isinstance(r, dict) else f"FAIL {st}"
     if tumblr_armed():
         out["tumblr"] = "armed"
+    if env("MA_BUFFER_TOKEN")[0]:
+        chans = buffer_channels()
+        out["pinterest"] = ("channel " + ", ".join(f"{c['service']}/{c['name']}" for c in chans)) if chans else "FAIL no channels"
     return out
 
 
