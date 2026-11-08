@@ -68,6 +68,12 @@ npx wrangler@4 d1 execute jacaranda-labs --remote --file backups/<stamp>.sql
 npx wrangler@4 secret put ADMIN_PASSWORD
 ```
 
+## Support address
+
+Every public page prints **mechanismaudit@atomicmail.io**. It is the address on the site, the
+Self-Check Pack and the Whop product pages, so it must be an inbox someone reads. Change it in
+`src/pages.js` (three places) and in the site at `mechanism-audit/site`.
+
 ## Health checks
 
 ```bash
