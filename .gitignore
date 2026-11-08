@@ -4,3 +4,7 @@ node_modules/
 
 # nightly D1 dumps live on the backup branch, not on main
 backups/*.sql
+
+# python bytecode from the social rail
+__pycache__/
+*.pyc
