@@ -25,6 +25,6 @@ SEND_START_UTC = "8"         # weekdays 08:00-18:00 UTC: Europe, Africa and the 
 SEND_END_UTC = "18"
 FOLLOWUP_DAYS = "7"          # outreach v2: T1 (no links), T2 day 7 (links), T3 day 14, then silence
 FRESH_DAYS = "10"            # never write about a launch older than this
-MA_CHECKOUT_URL = ""         # Whop checkout for the audit; empty = "Checkout opens soon"
+MA_CHECKOUT_URL = "https://whop.com/checkout/plan_ad7rpY2pcvOSL/"   # The Mechanism Audit, $450 (Whop)
 # Secrets (wrangler secret put): ADMIN_PASSWORD, SIGNING_KEY
 # Optional secrets: GMAIL_USER, GMAIL_APP_PASSWORD, POSTAL_ADDRESS (or set them in the console), PH_TOKEN
