@@ -1,0 +1,63 @@
+name: backup
+
+# The lead list is the whole asset: every founder found, every finding, every reply, and the
+# suppression list that keeps the desk out of trouble. Losing it to a bad deploy or a deleted
+# database would cost more than any single audit. So it leaves Cloudflare every night and lands in
+# git, where it is trivial to diff, grep and restore from.
+on:
+  schedule:
+    - cron: "17 3 * * *"      # 03:17 UTC, quiet hour; cheapest time to export
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+
+      - name: export D1
+        run: |
+          set -e
+          mkdir -p backups
+          stamp="$(date -u +%Y-%m-%dT%H%MZ)"
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          npx -y wrangler@4 d1 export jacaranda-labs --remote --output "backups/$stamp.sql"
+          # keep the last 30 exports; anything older is in history anyway
+          ls -1t backups/*.sql | tail -n +31 | xargs -r rm -f
+          echo "size: $(du -h "backups/$stamp.sql" | cut -f1)"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: sanity check the dump before trusting it
+        run: |
+          set -e
+          f="backups/$STAMP.sql"
+          for t in leads outbox suppress settings events; do
+            grep -q "CREATE TABLE $t" "$f" || { echo "MISSING TABLE $t in $f"; exit 1; }
+          done
+          echo "leads rows in dump: $(grep -c "INSERT INTO leads" "$f" || true)"
+          echo "suppress rows in dump: $(grep -c "INSERT INTO suppress" "$f" || true)"
+
+      - name: commit to the backup branch
+        run: |
+          set -e
+          git config user.name "mechanism-audit backup"
+          git config user.email "press@attestos.invalid"
+          git checkout -B backup
+          git add -A backups
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "backup: D1 export $STAMP"
+          git push -f origin backup

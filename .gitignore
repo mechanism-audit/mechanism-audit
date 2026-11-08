@@ -1,3 +1,6 @@
 node_modules/
 .wrangler/
 .dev.vars
+
+# nightly D1 dumps live on the backup branch, not on main
+backups/*.sql
