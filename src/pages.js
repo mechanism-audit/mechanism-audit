@@ -16,13 +16,13 @@ function shell(title, body, { desc = "", robots = "index,follow" } = {}) {
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="robots" content="${robots}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><style>${CSS}</style></head>
 <body><div class="w"><header><a href="/mechanism-audit"><span class="mark"></span>&nbsp;&nbsp;Jacaranda Labs</a><a href="https://jacarandalabs.pages.dev/">All ventures ↗</a></header>${body}
-<footer>Jacaranda Labs · Courage Garikai · <a href="mailto:couragegarikai@atomicmail.io">couragegarikai@atomicmail.io</a> · <a href="${BOOK_URL}">Proof of Mechanism</a> · <a href="/self-check">Free self-check</a></footer></div></body></html>`;
+<footer>Jacaranda Labs · Courage Garikai · <a href="mailto:mechanismaudit@atomicmail.io">mechanismaudit@atomicmail.io</a> · <a href="${BOOK_URL}">Proof of Mechanism</a> · <a href="/self-check">Free self-check</a></footer></div></body></html>`;
 }
 
 export function offerPage(env) {
   const buy = env.MA_CHECKOUT_URL
     ? `<a class="btn" href="${esc(env.MA_CHECKOUT_URL)}">Book the audit · $450</a>`
-    : `<span class="btn ghost" aria-disabled="true">Checkout opens soon</span> &nbsp;<a class="btn" href="mailto:couragegarikai@atomicmail.io?subject=Mechanism%20Audit">Write to book a founding place</a>`;
+    : `<span class="btn ghost" aria-disabled="true">Checkout opens soon</span> &nbsp;<a class="btn" href="mailto:mechanismaudit@atomicmail.io?subject=Mechanism%20Audit">Write to book a founding place</a>`;
   return shell("Mechanism Audit · Know what is real in your product · Jacaranda Labs", `
 <h1>It demos beautifully.<br>Is it real behind the screens?</h1>
 <p class="lead">You built fast, maybe with Claude, Cursor, Lovable or a team moving at full speed. The screens are there. Customers are arriving. And somewhere in the back of your mind is a quiet question: which of these promises does the code actually keep?</p>
@@ -41,7 +41,7 @@ export function offerPage(env) {
 <p>I wrote <a href="${BOOK_URL}"><i>Proof of Mechanism</i></a> on exactly this problem: telling the difference between software that is complete and software that only looks complete. The audit is that method, applied to your product, by the person who wrote it.</p>
 <h2>Not ready to talk? Start free.</h2>
 <p>Run the <a href="/self-check">fifteen-minute self-check</a> on your own product. No sign-up, nothing to install. It's the first pass of the audit, so you can see for yourself whether the full version is worth it.</p>
-<p class="muted">Questions first? Write to <a href="mailto:couragegarikai@atomicmail.io">couragegarikai@atomicmail.io</a>. A free 15-minute call is always on offer.</p>`, { desc: "A 5-day written audit for products built fast or with AI coding agents: every promise on your site traced to the code that keeps it. $450 founding price." });
+<p class="muted">Questions first? Write to <a href="mailto:mechanismaudit@atomicmail.io">mechanismaudit@atomicmail.io</a>. A free 15-minute call is always on offer.</p>`, { desc: "A 5-day written audit for products built fast or with AI coding agents: every promise on your site traced to the code that keeps it. $450 founding price." });
 }
 
 export const CHECKS = [
