@@ -121,5 +121,18 @@ class CryptoTest(unittest.TestCase):
         self.assertEqual(text.encode()[i["byteStart"]:i["byteEnd"]].decode(), "https://a.test/x")
 
 
+class ExitCodeTest(unittest.TestCase):
+    def test_verify_exits_non_zero_when_a_credential_is_dead(self):
+        """The daily job is only useful if a dead credential fails the run."""
+        with mock.patch.object(social, "verify", return_value={"bsky": "FAIL 401"}):
+            with mock.patch.object(sys, "argv", ["social.py", "verify"]):
+                self.assertEqual(social.main(), 1)
+
+    def test_verify_exits_zero_when_everything_answers(self):
+        with mock.patch.object(social, "verify", return_value={"bsky": "@x (did:plc:y)"}):
+            with mock.patch.object(sys, "argv", ["social.py", "verify"]):
+                self.assertEqual(social.main(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

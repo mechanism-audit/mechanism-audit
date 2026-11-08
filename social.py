@@ -394,6 +394,12 @@ def main() -> int:
         missing = [r for r in RAILS if r not in res]
         if missing:
             print(f"  not configured: {', '.join(missing)}")
+        # The daily workflow exists to catch a credential that has died, so a FAIL has to be a
+        # non-zero exit — otherwise the check is decoration.
+        dead = [k for k, v in res.items() if str(v).startswith("FAIL")]
+        if dead:
+            print(f"  DEAD CREDENTIAL(S): {', '.join(dead)}", file=sys.stderr)
+            return 1
         return 0
     if not a.text:
         print("--text is required", file=sys.stderr)
