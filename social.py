@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""Mechanism Audit — company social rails.
+
+A small, self-contained poster for the Mechanism Audit accounts. It is deliberately separate from
+the AttestOS press: different identity, different accounts, different secrets, and a failure here
+must never touch that desk.
+
+    python3 social.py verify              # who am I on each rail, and is the credential live?
+    python3 social.py armed               # just the list of rails this process can post to
+    python3 social.py post --text "..." [--link URL] [--tags a,b] [--rails bsky,mastodon] [--dry]
+
+Secrets (all optional; a rail is silent until its whole set exists):
+    MA_BSKY_ID, MA_BSKY_PASS                      Bluesky handle + app password
+    MA_MASTODON_INSTANCE, MA_MASTODON_TOKEN       e.g. mastodon.social
+    MA_NOSTR_NSEC                                 bech32 nsec, hex or nsec1...
+    MA_DISCORD_WEBHOOK                            channel webhook URL
+    MA_TUMBLR_CK, MA_TUMBLR_CS, MA_TUMBLR_TOKEN,
+    MA_TUMBLR_TOKEN_SECRET, MA_TUMBLR_BLOG        OAuth 1.0a, blog as the dotted host
+
+Nothing here invents credentials: every function returns (ok, detail) and a missing secret is a
+skip, not an exception.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets as _secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+UA = "Mozilla/5.0 (compatible; MechanismAudit/1.0; +https://mechanism-audit.whop.site)"
+SITE = os.environ.get("MA_SITE_URL", "https://mechanism-audit.whop.site").rstrip("/")
+CARD = f"{SITE}/assets/og-1200x630.png"
+TIMEOUT = 30
+
+
+# ----------------------------------------------------------------------------- tiny http helpers
+def _req(url: str, data: bytes | None = None, headers: dict | None = None,
+         method: str | None = None) -> tuple[int, object]:
+    h = {"User-Agent": UA}
+    if headers:
+        h.update(headers)
+    r = urllib.request.Request(url, data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=TIMEOUT) as resp:
+            raw = resp.read()
+            try:
+                return resp.status, json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                return resp.status, raw.decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            return e.code, raw.decode("utf-8", "ignore")
+    except Exception as e:  # noqa: BLE001 — a rail being down must not crash the run
+        return 0, repr(e)[:200]
+
+
+def _json_post(url: str, body: dict, headers: dict | None = None) -> tuple[int, object]:
+    h = {"Content-Type": "application/json"}
+    if headers:
+        h.update(headers)
+    return _req(url, json.dumps(body).encode(), h, "POST")
+
+
+def env(*names: str) -> list[str]:
+    return [(os.environ.get(n) or "").strip() for n in names]
+
+
+# ----------------------------------------------------------------------------- bluesky
+def post_bsky(text: str, link: str = "", tags: list[str] | None = None) -> tuple[bool, str]:
+    ident, pw = env("MA_BSKY_ID", "MA_BSKY_PASS")
+    if not (ident and pw):
+        return False, "skip: MA_BSKY_ID/MA_BSKY_PASS not set"
+    st, sess = _json_post("https://bsky.social/xrpc/com.atproto.server.createSession",
+                          {"identifier": ident, "password": pw})
+    if st != 200 or not isinstance(sess, dict) or "accessJwt" not in sess:
+        return False, f"login failed: {st} {str(sess)[:120]}"
+    auth = {"Authorization": f"Bearer {sess['accessJwt']}"}
+    record: dict = {
+        "text": text,
+        "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
+        "langs": ["en"],
+        "facets": _facets(text),
+    }
+    if tags:
+        record["tags"] = [t.replace("#", "")[:64] for t in tags][:8]
+    if link:
+        record["embed"] = {"$type": "app.bsky.embed.external", "external": {
+            "uri": link, "title": "Mechanism Audit", "description": "A 5-day written audit of what your product actually does."}}
+        record["facets"] = _facets(text, link)
+    st, body = _json_post("https://bsky.social/xrpc/com.atproto.repo.createRecord",
+                          {"repo": sess["did"], "collection": "app.bsky.feed.post", "record": record}, auth)
+    if st != 200:
+        return False, f"createRecord {st}: {str(body)[:150]}"
+    return True, (body or {}).get("uri", "posted")
+
+
+def _facets(text: str, link: str = "") -> list[dict]:
+    """Byte-offset facets for links. Bluesky rejects a facet whose offsets do not land on the text."""
+    out, seen = [], set()
+    b = text.encode("utf-8")
+    for token in ([link] if link else []) + [w for w in text.split() if w.startswith(("http://", "https://"))]:
+        if not token:
+            continue
+        i = b.find(token.encode("utf-8"))
+        if i < 0 or i in seen:
+            continue
+        seen.add(i)
+        out.append({"index": {"byteStart": i, "byteEnd": i + len(token.encode("utf-8"))},
+                    "features": [{"$type": "app.bsky.richtext.facet#link", "uri": token}]})
+    return out
+
+
+# ----------------------------------------------------------------------------- mastodon
+def post_mastodon(text: str) -> tuple[bool, str]:
+    inst, tok = env("MA_MASTODON_INSTANCE", "MA_MASTODON_TOKEN")
+    if not (inst and tok):
+        return False, "skip: MA_MASTODON_INSTANCE/MA_MASTODON_TOKEN not set"
+    host = inst.replace("https://", "").strip("/")
+    st, body = _req(f"https://{host}/api/v1/statuses",
+                    urllib.parse.urlencode({"status": text}).encode(),
+                    {"Authorization": f"Bearer {tok}", "Content-Type": "application/x-www-form-urlencoded"}, "POST")
+    if st not in (200, 201):
+        return False, f"statuses {st}: {str(body)[:150]}"
+    return True, (body or {}).get("url", "posted")
+
+
+# ----------------------------------------------------------------------------- nostr
+def _bech32_decode(s: str) -> bytes:
+    ch = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    pos = s.rfind("1")
+    data = [ch.index(c) for c in s[pos + 1:]][:-6]     # drop checksum
+    acc = bits = 0
+    out = bytearray()
+    for v in data:
+        acc, bits = (acc << 5) | v, bits + 5
+        while bits >= 8:
+            bits -= 8
+            out.append((acc >> bits) & 0xFF)
+    return bytes(out)
+
+
+def _sk() -> bytes:
+    raw = (os.environ.get("MA_NOSTR_NSEC") or "").strip()
+    if not raw:
+        return b""
+    if raw.startswith("nsec"):
+        return _bech32_decode(raw)
+    return bytes.fromhex(raw)
+
+
+def post_nostr(text: str, relays: list[str] | None = None) -> tuple[bool, str]:
+    sk = _sk()
+    if not sk:
+        return False, "skip: MA_NOSTR_NSEC not set"
+    try:
+        import coincurve
+    except ImportError:
+        return False, "skip: coincurve not installed"
+    relays = relays or [r.strip() for r in (os.environ.get("MA_NOSTR_RELAYS") or
+                        # measured 2026-11-08: nos.lol, relay.nostr.band and nostr.mom time out from
+                        # here; these three answer OK in under two seconds
+                        "wss://relay.damus.io,wss://relay.primal.net,wss://relay.nostr.net").split(",") if r.strip()]
+    pk = coincurve.PrivateKey(sk).public_key.format(compressed=True)[1:].hex()
+    ev = {"pubkey": pk, "created_at": int(time.time()), "kind": 1,
+          "tags": [], "content": text}
+    ser = json.dumps([0, ev["pubkey"], ev["created_at"], ev["kind"], ev["tags"], ev["content"]],
+                     separators=(",", ":"), ensure_ascii=False)
+    eid = hashlib.sha256(ser.encode()).hexdigest()
+    sig = coincurve.PrivateKey(sk).sign_schnorr(bytes.fromhex(eid), aux_randomness=os.urandom(32)).hex()
+    ev.update({"id": eid, "sig": sig})
+    ok = _publish_nostr(ev, relays)
+    return (ok, f"event {eid[:16]}… " + ("accepted by a relay" if ok else "no relay accepted it"))
+
+
+def _publish_nostr(ev: dict, relays: list[str]) -> bool:
+    try:
+        import websocket  # websocket-client
+    except ImportError:
+        try:
+            import websockets  # noqa: F401
+        except ImportError:
+            return False
+        return _publish_nostr_async(ev, relays)
+    for url in relays:
+        ws = None
+        try:
+            ws = websocket.create_connection(url, timeout=12, header=[f"User-Agent: {UA}"])
+            ws.send(json.dumps(["EVENT", ev]))
+            deadline = time.time() + 8
+            while time.time() < deadline:
+                ws.settimeout(max(1, deadline - time.time()))
+                msg = json.loads(ws.recv())
+                if msg[0] == "OK" and msg[1] == ev["id"] and msg[2]:
+                    return True
+                if msg[0] == "OK" and msg[1] == ev["id"]:
+                    break
+        except Exception:  # noqa: BLE001
+            continue
+        finally:
+            if ws is not None:
+                try:
+                    ws.close()
+                except Exception:  # noqa: BLE001
+                    pass
+    return False
+
+
+def _publish_nostr_async(ev: dict, relays: list[str]) -> bool:
+    import asyncio
+    import websockets
+
+    async def one(url: str) -> bool:
+        try:
+            async with websockets.connect(url, open_timeout=12) as ws:
+                await ws.send(json.dumps(["EVENT", ev]))
+                async with __import__("asyncio").timeout(8):
+                    while True:
+                        msg = json.loads(await ws.recv())
+                        if msg[0] == "OK" and msg[1] == ev["id"]:
+                            return bool(msg[2])
+        except Exception:  # noqa: BLE001
+            return False
+        return False
+
+    async def run() -> bool:
+        for url in relays:
+            if await one(url):
+                return True
+        return False
+
+    return asyncio.run(run())
+
+
+# ----------------------------------------------------------------------------- discord
+def post_discord(text: str) -> tuple[bool, str]:
+    (wh,) = env("MA_DISCORD_WEBHOOK")
+    if not wh:
+        return False, "skip: MA_DISCORD_WEBHOOK not set"
+    st, body = _json_post(wh + ("&" if "?" in wh else "?") + "wait=true",
+                          {"content": text[:1900], "username": "Mechanism Audit",
+                           "allowed_mentions": {"parse": []}})
+    if st not in (200, 204):
+        return False, f"webhook {st}: {str(body)[:150]}"
+    return True, (body or {}).get("id", "posted") if isinstance(body, dict) else "posted"
+
+
+# ----------------------------------------------------------------------------- tumblr (OAuth 1.0a)
+def _oauth1(method: str, url: str, params: dict, ck: str, cs: str, tok: str, tsec: str) -> str:
+    oauth = {
+        "oauth_consumer_key": ck,
+        "oauth_nonce": base64.b32encode(_secrets.token_bytes(16)).decode().strip("="),
+        "oauth_signature_method": "HMAC-SHA1",
+        "oauth_timestamp": str(int(time.time())),
+        "oauth_token": tok,
+        "oauth_version": "1.0",
+    }
+    enc = lambda s: urllib.parse.quote(str(s), safe="~-._")  # noqa: E731
+    allp = sorted((enc(k), enc(v)) for k, v in {**params, **oauth}.items())
+    qs = "&".join(f"{k}={v}" for k, v in allp)
+    base = "&".join([method.upper(), enc(url), enc(qs)])
+    key = f"{enc(cs)}&{enc(tsec)}".encode()
+    oauth["oauth_signature"] = base64.b64encode(
+        hmac.new(key, base.encode(), hashlib.sha1).digest()).decode()
+    return "OAuth " + ", ".join(f'{enc(k)}="{enc(v)}"' for k, v in sorted(oauth.items()))
+
+
+def tumblr_armed() -> bool:
+    return all(env("MA_TUMBLR_CK", "MA_TUMBLR_CS", "MA_TUMBLR_TOKEN",
+                   "MA_TUMBLR_TOKEN_SECRET", "MA_TUMBLR_BLOG"))
+
+
+def post_tumblr(text: str, tags: list[str] | None = None) -> tuple[bool, str]:
+    ck, cs, tok, tsec, blog = env("MA_TUMBLR_CK", "MA_TUMBLR_CS", "MA_TUMBLR_TOKEN",
+                                  "MA_TUMBLR_TOKEN_SECRET", "MA_TUMBLR_BLOG")
+    if not all([ck, cs, tok, tsec, blog]):
+        return False, "skip: tumblr needs the OAuth exchange first (see tumblr_connect.py)"
+    url = f"https://api.tumblr.com/v2/blog/{blog}/post"      # singular: the form-encoded route
+    body = {"type": "text", "format": "markdown", "body": text[:3000]}
+    if tags:
+        body["tags"] = ",".join(t.replace("#", "")[:40] for t in tags[:5])
+    st, resp = _req(url, urllib.parse.urlencode(body).encode(),
+                    {"Authorization": _oauth1("POST", url, body, ck, cs, tok, tsec),
+                     "Content-Type": "application/x-www-form-urlencoded"}, "POST")
+    if st not in (200, 201):
+        return False, f"post {st}: {str(resp)[:150]}"
+    return True, str((resp.get("response") or {}).get("id", "posted"))
+
+
+# ----------------------------------------------------------------------------- orchestration
+# names, not function objects: resolved through globals() at call time so a rail can be swapped in
+# a test (or patched in a hurry) without rebuilding the table
+RAILS = {"bsky": "post_bsky", "mastodon": "post_mastodon", "nostr": "post_nostr",
+         "discord": "post_discord", "tumblr": "post_tumblr"}
+
+
+def armed() -> list[str]:
+    out = []
+    if all(env("MA_BSKY_ID", "MA_BSKY_PASS")):
+        out.append("bsky")
+    if all(env("MA_MASTODON_INSTANCE", "MA_MASTODON_TOKEN")):
+        out.append("mastodon")
+    if env("MA_NOSTR_NSEC")[0]:
+        out.append("nostr")
+    if env("MA_DISCORD_WEBHOOK")[0]:
+        out.append("discord")
+    if tumblr_armed():
+        out.append("tumblr")
+    return out
+
+
+def post(text: str, link: str = "", tags: list[str] | None = None,
+         rails: list[str] | None = None, dry: bool = False) -> dict:
+    tags = tags or []
+    # the link belongs in the text on every rail: a post without it is a dead end
+    full = text if not link or link in text else f"{text}\n\n{link}"
+    want = rails or armed()
+    results: dict[str, tuple[bool, str]] = {}
+    for name in want:
+        fn = globals().get(RAILS.get(name, ""))
+        if not fn:
+            results[name] = (False, "unknown rail")
+            continue
+        if dry:
+            results[name] = (True, "dry run")
+            continue
+        try:
+            if name == "bsky":
+                results[name] = post_bsky(full, link=link, tags=tags)
+            elif name == "tumblr":
+                results[name] = post_tumblr(full, tags=tags)
+            else:
+                results[name] = fn(full)
+        except Exception as e:  # noqa: BLE001
+            results[name] = (False, f"raised {e!r}"[:180])
+    return results
+
+
+def verify() -> dict:
+    """Read-back the identity behind each credential without posting anything."""
+    out: dict[str, str] = {}
+    ident, pw = env("MA_BSKY_ID", "MA_BSKY_PASS")
+    if ident and pw:
+        st, r = _json_post("https://bsky.social/xrpc/com.atproto.server.createSession",
+                           {"identifier": ident, "password": pw})
+        out["bsky"] = f"@{r['handle']} ({r['did']})" if st == 200 and isinstance(r, dict) else f"FAIL {st}"
+    inst, tok = env("MA_MASTODON_INSTANCE", "MA_MASTODON_TOKEN")
+    if inst and tok:
+        st, r = _req(f"https://{inst.replace('https://','').strip('/')}/api/v1/accounts/verify_credentials",
+                     headers={"Authorization": f"Bearer {tok}"})
+        out["mastodon"] = f"@{r.get('acct')} on {inst}" if st == 200 and isinstance(r, dict) else f"FAIL {st}"
+    if env("MA_NOSTR_NSEC")[0]:
+        try:
+            import coincurve
+            out["nostr"] = "npub key " + coincurve.PrivateKey(_sk()).public_key.format(compressed=True)[1:].hex()[:16] + "…"
+        except Exception as e:  # noqa: BLE001
+            out["nostr"] = f"FAIL {e!r}"
+    (wh,) = env("MA_DISCORD_WEBHOOK")
+    if wh:
+        st, r = _req(wh)
+        out["discord"] = f"webhook '{r.get('name')}' ch {r.get('channel_id')}" if st == 200 and isinstance(r, dict) else f"FAIL {st}"
+    if tumblr_armed():
+        out["tumblr"] = "armed"
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Mechanism Audit company social rails")
+    ap.add_argument("cmd", choices=["verify", "armed", "post"])
+    ap.add_argument("--text", default="")
+    ap.add_argument("--link", default="")
+    ap.add_argument("--tags", default="")
+    ap.add_argument("--rails", default="")
+    ap.add_argument("--dry", action="store_true")
+    a = ap.parse_args()
+
+    if a.cmd == "armed":
+        print(json.dumps(armed()))
+        return 0
+    if a.cmd == "verify":
+        res = verify()
+        for k, v in res.items():
+            print(f"  {k:9s} {v}")
+        missing = [r for r in RAILS if r not in res]
+        if missing:
+            print(f"  not configured: {', '.join(missing)}")
+        return 0
+    if not a.text:
+        print("--text is required", file=sys.stderr)
+        return 2
+    tags = [t.strip() for t in a.tags.split(",") if t.strip()]
+    rails = [r.strip() for r in a.rails.split(",") if r.strip()] or None
+    res = post(a.text, link=a.link, tags=tags, rails=rails, dry=a.dry)
+    good = 0
+    for k, (ok, detail) in res.items():
+        print(f"  {'OK  ' if ok else 'FAIL'} {k:9s} {detail}")
+        good += bool(ok)
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,125 @@
+"""Tests for the Mechanism Audit social rails.
+
+Nothing here touches the network: the point is that a missing secret is a skip (not a crash) and
+that the two pieces of hand-rolled crypto — the OAuth 1.0a signature and the bech32 nsec decode —
+produce the shapes the platforms expect.
+"""
+import base64
+import hashlib
+import importlib
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import social  # noqa: E402
+
+
+class ArmedTest(unittest.TestCase):
+    def setUp(self):
+        self._env = dict(os.environ)
+        for k in list(os.environ):
+            if k.startswith("MA_"):
+                del os.environ[k]
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self._env)
+
+    def test_nothing_set_is_nothing_armed(self):
+        self.assertEqual(social.armed(), [])
+
+    def test_each_rail_needs_its_whole_set(self):
+        os.environ["MA_BSKY_ID"] = "x"
+        self.assertNotIn("bsky", social.armed())          # password still missing
+        os.environ["MA_BSKY_PASS"] = "y"
+        self.assertIn("bsky", social.armed())
+
+    def test_tumblr_needs_five_values(self):
+        for k, v in (("MA_TUMBLR_CK", "a"), ("MA_TUMBLR_CS", "b"), ("MA_TUMBLR_TOKEN", "c")):
+            os.environ[k] = v
+        self.assertFalse(social.tumblr_armed())           # no token secret, no blog
+        os.environ["MA_TUMBLR_TOKEN_SECRET"] = "d"
+        os.environ["MA_TUMBLR_BLOG"] = "mechanism-audit.tumblr.com"
+        self.assertTrue(social.tumblr_armed())
+
+    def test_unarmed_rail_skips_instead_of_raising(self):
+        ok, why = social.post_bsky("hello")
+        self.assertFalse(ok)
+        self.assertIn("skip", why)
+        ok, why = social.post_tumblr("hello")
+        self.assertFalse(ok)
+        self.assertIn("skip", why)
+
+    def test_dry_run_reports_without_calling_out(self):
+        with mock.patch.object(social, "post_bsky", side_effect=AssertionError("must not post")):
+            res = social.post("hello", link="https://example.com", rails=["bsky"], dry=True)
+        self.assertTrue(res["bsky"][0])
+
+    def test_link_is_appended_once(self):
+        seen = {}
+        def fake(text, link="", tags=None):
+            seen["text"] = text
+            return True, "ok"
+        with mock.patch.object(social, "post_bsky", fake):
+            social.post("body", link="https://a.test/x", rails=["bsky"])
+            self.assertTrue(seen["text"].endswith("https://a.test/x"))
+            social.post("body https://a.test/x", link="https://a.test/x", rails=["bsky"])
+            self.assertEqual(seen["text"].count("https://a.test/x"), 1)
+
+    def test_one_failing_rail_does_not_stop_the_others(self):
+        def boom(text):
+            raise RuntimeError("rail on fire")
+        def fine(text):
+            return True, "ok"
+        with mock.patch.object(social, "post_nostr", boom), \
+             mock.patch.object(social, "post_mastodon", fine):
+            res = social.post("body", rails=["nostr", "mastodon"])
+        self.assertFalse(res["nostr"][0])
+        self.assertTrue(res["mastodon"][0])
+
+
+class CryptoTest(unittest.TestCase):
+    def test_oauth1_signature_matches_the_reference_construction(self):
+        """Recompute the same signature by hand and compare — a wrong signature is a silent 401."""
+        sig_header = social._oauth1(
+            "POST", "https://api.tumblr.com/v2/blog/x.tumblr.com/post",
+            {"type": "text", "body": "hi"}, "ck", "cs", "tok", "tsec")
+        self.assertTrue(sig_header.startswith("OAuth "))
+        self.assertIn('oauth_signature_method="HMAC-SHA1"', sig_header)
+        parts = dict(p.strip().split("=", 1) for p in sig_header[6:].split(","))
+        nonce = parts["oauth_nonce"].strip('"')
+        ts = parts["oauth_timestamp"].strip('"')
+        params = {"type": "text", "body": "hi", "oauth_consumer_key": "ck",
+                  "oauth_nonce": nonce, "oauth_signature_method": "HMAC-SHA1",
+                  "oauth_timestamp": ts, "oauth_token": "tok", "oauth_version": "1.0"}
+        enc = lambda s: __import__("urllib.parse", fromlist=["quote"]).quote(str(s), safe="~-._")
+        qs = "&".join(f"{k}={v}" for k, v in sorted((enc(k), enc(v)) for k, v in params.items()))
+        base = "&".join(["POST", enc("https://api.tumblr.com/v2/blog/x.tumblr.com/post"), enc(qs)])
+        import hmac
+        want = base64.b64encode(hmac.new(b"cs&tsec", base.encode(), hashlib.sha1).digest()).decode()
+        self.assertEqual(parts["oauth_signature"].strip('"'),
+                         __import__("urllib.parse", fromlist=["quote"]).quote(want, safe="~-._"))
+
+    def test_nsec_bech32_decodes_to_32_bytes(self):
+        sk = social._bech32_decode("nsec18qrcy3x088mm57g7dtt8calvm2kzx4kn6d93g7wk93uqheswg7ashc6l2r")
+        self.assertEqual(len(sk), 32)
+
+    def test_hex_nsec_is_accepted_too(self):
+        os.environ["MA_NOSTR_NSEC"] = "11" * 32
+        try:
+            self.assertEqual(social._sk(), bytes.fromhex("11" * 32))
+        finally:
+            del os.environ["MA_NOSTR_NSEC"]
+
+    def test_facets_point_at_the_link_bytes(self):
+        text = "look at https://a.test/x now"
+        f = social._facets(text, "https://a.test/x")
+        self.assertEqual(len(f), 1)
+        i = f[0]["index"]
+        self.assertEqual(text.encode()[i["byteStart"]:i["byteEnd"]].decode(), "https://a.test/x")
+
+
+if __name__ == "__main__":
+    unittest.main()
