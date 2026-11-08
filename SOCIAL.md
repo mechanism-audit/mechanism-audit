@@ -50,6 +50,10 @@ Buffer, which holds the Pinterest channel. `post_buffer()` in `social.py` is the
 - Ids on this account: organization `6af09492ee908366fa73ab56`, Pinterest channel
   `6af0950a62b70b94b0bfb568`, board serviceId `278801101871362052`.
 
+A pin has been published from CI: repo secret `MA_BUFFER_TOKEN`, workflow dispatch with
+`rails=pinterest`, run `42497595554`, board RSS goes 3 → 4 items. The daily verify job also reads the
+channel back, so a dead Buffer token fails the run instead of silently skipping the rail.
+
 Read a pin back without a browser: `https://www.pinterest.com/mechanismaudit/mechanism-audit.rss`.
 The HTML board page does not contain pin text; the RSS does.
 
