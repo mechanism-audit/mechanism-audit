@@ -35,12 +35,10 @@ MA_CHECKOUT_URL = "https://whop.com/checkout/plan_xxx/"
 Then `git push` — the deploy workflow ships it. Nothing else to change; the button and the copy
 already exist.
 
-## 3. The old deployment (blocks clean conscience)
+## 3. The old deployment — done
 
-`jacaranda-labs.simalidudu.workers.dev` still runs the same desk against the old account's D1,
-with its own caps and its own lead list. Two desks = the same founder can get the same email
-twice. Until you either export that data or retire that worker, set `AUTO_OUTREACH = "off"`
-there. See MIGRATION.md for the exact commands (needs a token for the `simalidudu` account).
+Retired 2026-11-08: deleted from the `simalidudu` account (404, cron gone) after its 176 leads
+were migrated into the new D1. The old database is kept as a cold backup. Nothing to do here.
 
 ## What runs without you
 
@@ -59,6 +57,15 @@ there. See MIGRATION.md for the exact commands (needs a token for the `simalidud
 ```bash
 git fetch origin backup && git checkout backup
 npx wrangler@4 d1 execute jacaranda-labs --remote --file backups/<stamp>.sql
+```
+
+## Console access
+
+`/admin` is password-gated by `ADMIN_PASSWORD`. The current one is in
+`~/.mechanism-audit-console.txt` (mode 600, outside the repo). Rotate with:
+
+```bash
+npx wrangler@4 secret put ADMIN_PASSWORD
 ```
 
 ## Health checks

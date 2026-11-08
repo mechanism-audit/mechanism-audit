@@ -19,29 +19,37 @@ never had access to it, so no data could be copied out during the move.
 Code, tests (64 passing), schema, config, secrets (`ADMIN_PASSWORD`, `SIGNING_KEY` freshly minted),
 and the cron (`*/10 * * * *`).
 
-## What did NOT carry over
+## The data was carried over (2026-11-08, second pass)
 
-The D1 contents: `leads`, `outbox`, `events`, `suppress`, `settings` from the old deployment. The
-new desk starts empty, which is safe — it hunts, scans and writes drafts from scratch — but any
-founder already contacted before the move would be contacted again from the new deploy, because
-the suppression list is empty here too.
+A token for the `simalidudu` account arrived, so the old D1 was exported and imported:
 
-To carry them over you need a token on the `simalidudu` account (Workers D1 edit). Then:
+| table | old | new |
+|---|---|---|
+| leads | 176 | **178** (176 + 2 finds that existed only in the new hunt) |
+| events | 14 | 14 |
+| outbox | 1 | 1 — the single real send, to `k.koppenhaver@gmail.com`, 2026-11-06 |
+| settings | 8 | 7 (`last_tick` deliberately dropped so it regenerates) |
+| suppress | 0 | 0 |
 
-```bash
-export CLOUDFLARE_API_TOKEN=<simalidudu token>
-npx wrangler@4 d1 export jacaranda-labs --remote --output old.sql
-npx wrangler@4 d1 execute jacaranda-labs --remote --file old.sql   # against the new account id
-```
+The clicked-in-stone case survived: lead `finalapproach.fm` still reads `contacted` with
+`first_at 2026-11-06T08:00:50Z`, so the new desk will not email that founder again.
 
-## Retiring the old deployment
+Two traps worth knowing if this is ever repeated:
 
-Do this only after the export, and only from an account that can see it:
+- **Explicit ids collide.** The dump carries `id` values; the new DB already had fresh rows using
+  the same numbers, and `INSERT OR IGNORE` silently dropped the incoming row on a primary-key
+  clash. Clear the target tables (or remap ids) before importing, and re-add fresh rows without ids.
+- **`sqlite_sequence` is not updated by explicit-id inserts.** Set it explicitly afterwards, or the
+  next insert reuses an id and silently skips.
 
-```bash
-npx wrangler@4 delete jacaranda-labs
-```
+Cold copy of the final dump: `backups/pre-migration/2026-11-08-simalidudu-final.sql` on the
+`backup` branch.
 
-Until then both run. The old one keeps sending from its own queue with its own caps; the new one
-starts at day zero of the ramp. Two desks writing to different founder lists is a real risk of a
-double email, so if the old one is still live, point it at `AUTO_OUTREACH = "off"` first.
+## The old deployment is off
+
+`jacaranda-labs` was **deleted** from the `simalidudu` account on 2026-11-08 — the site now
+returns 404 and its `*/10` cron with it. The D1 `adca3e58…` was deliberately left in place as a
+cold backup; it costs nothing while idle.
+
+The other workers on that account (`nicheforge`, `store-desk`, `tapstall`, `zimlink`) were
+untouched.
