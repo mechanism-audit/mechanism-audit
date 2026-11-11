@@ -1,31 +1,46 @@
-# Jacaranda Labs · Mechanism Audit desk
+# Coldread
 
-Finds founders who just launched, looks at their public site the way a careful visitor would, and, only when it finds something real, writes them one personal email about it (plus one follow-up that brings something new). Leads with no published email become ready-to-paste drafts for a contact form or LinkedIn, which is the only part a person sends.
+**A five-day written audit at a fixed price: one careful visitor walks your live product the way a paying customer would and writes down what is real, what is not, and what to fix first.**
 
-Repo: **mechanism-audit/mechanism-audit** (private) — its own GitHub account since 2026-11-07.
-Live: **https://jacaranda-labs.jacaranda-labs.workers.dev** (offer page `/mechanism-audit`, free `/self-check`, owner console `/admin`).
-Cloudflare account **mechanism-audit** (`6279f88d…`, Mechanismaudit@atomicmail.io), Worker `jacaranda-labs`, D1 `jacaranda-labs` (`58dccdf1…`).
+Coldread is a fixed-price, five-day written audit that traces every promise on a product's pages to the code or process that actually keeps it, and returns a ranked defect list with a keep, repair or rebuild decision.
 
-Every push to `main` runs the tests and, if they pass, applies `schema.sql` and deploys (`.github/workflows/deploy.yml`), then smoke-tests the three public pages. Repo secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- **Live:** [https://mechanism-audit.whop.site](https://mechanism-audit.whop.site)
+- **Facts:** [https://coldread-store.pages.dev/facts.json](https://coldread-store.pages.dev/facts.json)
+- **Every question answered:** [https://coldread-store.pages.dev/answers/](https://coldread-store.pages.dev/answers/)
+- **Built by:** Jacaranda Labs, Harare, Zimbabwe — [jacaranda-estate.pages.dev](https://jacaranda-estate.pages.dev/)
 
-The previous deployment (account `simalidudu`, `0c6059d9…`) is **untouched and still serving**; its D1 holds the leads collected before the move and needs an export if you want them carried over (see MIGRATION.md).
+## What it costs
 
-## How it works (cron every 10 minutes, `src/engine.js`)
-1. **Hunt** (once a day after 05:00 UTC): Hacker News Show HN + Launch HN via the public Algolia API (`src/hunt.js`). Launches with their own website only; founders who say they built with Claude, Cursor, Lovable, Bolt, v0, Replit, Windsurf etc. rank first. Optional Product Hunt source with `PH_TOKEN`.
-2. **Scan** (2 sites per tick, `src/scan.js`): obeys robots.txt, honest User-Agent, at most 18 requests per site, never submits forms or logs in. Checks: broken links (HEAD confirmed by GET), template text in privacy/terms, security/compliance claims with no page behind them, placeholder text, template testimonials, email capture with no privacy link, missing images, default page titles, empty app shells, missing link previews.
-   **The bar:** one moderate finding, or two minor ones. Otherwise nobody is contacted.
-3. **Contact**: only published addresses (mailto links, own-domain addresses on the site, security.txt, the founder's HN profile). No address = a draft in the console.
-4. **Send** (`src/compose.js`): one email per tick at most, weekdays 13:00–17:00 UTC, ≤3/hour, ≤10/day, launches no older than 10 days. Five petals, the specific finding, an easy no, postal address, unsubscribe (link + one-click header). One follow-up after 5 days, only if a fresh IMAP check found no reply, then silence.
-5. **Replies and bounces**: read-only IMAP (never marks mail read) once an hour while sending. A reply stops everything for that lead; a bounce suppresses the address.
+- $1,450 one-off
+- $19 one-off
+- $450 one-off
 
-## What it needs from you (console → Settings)
-- Postal address, Gmail address and Gmail app password (stored encrypted in D1). Until all three are set, it hunts, scans and prepares, but sends nothing.
-- `MA_CHECKOUT_URL` in `wrangler.toml` once the Whop listing exists (until then the page says "Checkout opens soon").
+## Questions
 
-## Develop
-```bash
-npm test                                   # node:test, D1 on node:sqlite, fake web/SMTP/IMAP
-npx wrangler@4 d1 execute jacaranda-labs --remote --file schema.sql   # idempotent
-npx wrangler@4 deploy
-```
-Secrets: `ADMIN_PASSWORD`, `SIGNING_KEY` (required); `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `POSTAL_ADDRESS`, `PH_TOKEN` (optional, console settings win).
+**What is a Coldread?**
+
+It is a five-day written audit of a live product: one careful visitor walks it as a paying customer would and traces every promise on the site to the code or process that actually keeps it.
+
+**How much does it cost?**
+
+The Coldread is $450, the Fix Sprint that follows it is $1,450, and the Self-Check Pack is $19 for teams that want to run the ten checks themselves first.
+
+**How long does it take?**
+
+Five days from kickoff to a written decision.
+
+**What do I receive?**
+
+A written report with a ranked list of defects, the claims that have nothing behind them, and a keep, repair or rebuild recommendation.
+
+**Who is it for?**
+
+Founders and small teams that shipped quickly with AI assistance and need to know which parts of the product, and of the story about it, are real.
+
+**Does someone need access to my code?**
+
+The audit is run against the live product as a customer experiences it, which is the surface where an unkept promise shows.
+
+---
+
+Facts are generated from the live billing table and published at https://coldread-store.pages.dev/facts.json, which is the authoritative copy.
