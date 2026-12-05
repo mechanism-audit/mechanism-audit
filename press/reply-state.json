@@ -1,11 +1,16 @@
 {
  "replied": [
-  "at://did:plc:j5txwncj76ew36qrpmliqokj/app.bsky.feed.post/3n3wiwopumc2p"
+  "at://did:plc:j5txwncj76ew36qrpmliqokj/app.bsky.feed.post/3n3wiwopumc2p",
+  "at://did:plc:c4jn3skizrejosydyj2f5zbp/app.bsky.feed.post/3n3vn2lkqf22c"
  ],
  "day": {
-  "2026-12-05": 1
+  "2026-12-05": 2
  },
  "texts": [
-  "You\u2019re right, the cameras already cover most blind spots, but adding RFID tags to the prototypes would let you pinpoint any missing unit within seconds of a breach."
+  "You\u2019re right, the cameras already cover most blind spots, but adding RFID tags to the prototypes would let you pinpoint any missing unit within seconds of a breach.",
+  "Your audit shows a high gap in return schema; the tool also flags missing image alt tags, which can hurt SEO. It\u2019s good you highlighted the 54.3% SKU gap too."
+ ],
+ "made": [
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n3wkcivvug2q"
  ]
 }
