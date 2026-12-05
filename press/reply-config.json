@@ -1,5 +1,6 @@
 {
  "venture": "Coldread",
+ "purpose": "auditing a live product - pricing, churn, onboarding, schema, and what its own data says about it",
  "per_day": 2,
  "per_run": 1,
  "hours": 48,
