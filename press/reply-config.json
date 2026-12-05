@@ -1,0 +1,16 @@
+{
+ "venture": "Coldread",
+ "per_day": 2,
+ "per_run": 1,
+ "hours": 48,
+ "brand_word": "coldread",
+ "queries": [
+  "product audit",
+  "churn",
+  "pricing page",
+  "customer discovery",
+  "user interviews",
+  "product market fit"
+ ],
+ "_note": "Two replies a day maximum. The rail only joins conversations that are already happening, adds one thing, and never links or names the product."
+}
