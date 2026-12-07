@@ -251,7 +251,7 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const msgId = `<${crypto.randomUUID()}@jacarandalabs.pages.dev>`;
   const threaded = kind !== "first" && lead.first_msgid;
   const mime = buildMime({
-    from: from.user, fromName: `${c.fromName}, Jacaranda Labs`, to: lead.email, subject: msg.subject, text,
+    from: from.user, fromName: `${c.fromName}, Coldread`, to: lead.email, subject: msg.subject, text,
     messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
     ...(msg.brief ? { attachments: [briefPdf(lead, findings, env, c.postal)] } : {}),
   }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
