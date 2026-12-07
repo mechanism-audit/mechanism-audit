@@ -87,7 +87,7 @@ async function admin(req, env, url, ctx) {
     const c = config(env, await getSettings(env));
     try {
       if (!c.gmailUser || !c.gmailPass) throw new Error("set the Gmail address and app password first");
-      const s = await SmtpSession.open({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: c.gmailUser, pass: c.gmailPass, helo: "jacarandalabs.pages.dev" });
+      const s = await SmtpSession.open({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: c.gmailUser, pass: c.gmailPass, helo: "coldread-store.pages.dev" });
       try { await s.send(c.gmailUser, c.gmailUser, buildMime({ from: c.gmailUser, fromName: "Coldread desk", to: c.gmailUser, subject: "Test from the Coldread desk", text: "If you can read this, the desk can send from this box." })); } finally { await s.quit(); }
       await logEvent(env, "test mail", `sent to ${c.gmailUser}`);
     } catch (e) { await logEvent(env, "test mail", `failed: ${e.message}`); }

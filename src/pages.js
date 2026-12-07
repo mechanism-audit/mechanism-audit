@@ -44,7 +44,7 @@ export function selfCheckPage() {
 <h1>Fifteen minutes. Ten checks.<br>No sign-up.</h1>
 <p class="lead">Built fast, or with AI coding agents? Walk through these on your own product today. Tick each one only when you have seen it work with your own eyes, not when you believe it does.</p>
 ${CHECKS.map(([q, d], i) => `<label class="q"><input type="checkbox" name="c${i}"><b>${i + 1}. ${esc(q)}</b>${esc(d)}</label>`).join("")}
-<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> That's normal, and it's exactly what the <a href="/mechanism-audit">Mechanism Audit</a> maps in full: every promise traced to the code that keeps it, with a ranked list of fixes. See the <a href="https://coldread-store.pages.dev/">Coldread storefront</a> for current terms.</div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
+<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> See the <a href="https://coldread-store.pages.dev/">Coldread storefront</a> for current audit details and terms.</div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
 }
 
 export const unsubPage = (ok) => shell("Unsubscribed · Coldread", ok
