@@ -6,6 +6,7 @@
 //   4. send     at most ONE email per tick, inside the window, under the hourly and daily caps,
 //               follow-ups owed first, then the freshest, best-fitting first touch
 // No finding -> no message. No published email -> a ready draft in the console (contact form / LinkedIn).
+import { coordinationClient } from "./coordination.js";
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
@@ -246,6 +247,8 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const b = blockers(c);
   if (b.length) return { sent: false, why: `waiting for: ${b.join("; ")}` };
   if (!inWindow(c, new Date(now))) return { sent: false, why: "outside the sending window" };
+  const coordinator = coordinationClient(env);
+  if (!coordinator) return { sent: false, why: "mail coordination unavailable" };
   const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
   const from = boxes[box];
   if (!from) return { sent: false, why: "no such box" };
@@ -270,14 +273,30 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     from: from.user, fromName: `${c.fromName}, Coldread`, to: lead.email, subject: msg.subject, text,
     messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
   }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
+  const attempt = crypto.randomUUID();
+  if (!(await coordinator("reserve", { request_id: attempt, mailbox: from.user, recipient: lead.email,
+        mail_class: kind === "link" ? "transactional" : "cold" })))
+    return { sent: false, why: "coordination denied" };
+  // Claim without changing any queued lead on a denied reserve. A crash leaves the lead
+  // in 'sending' for human reconciliation; it is never automatically reclaimed.
+  const claim = await env.DB.prepare("UPDATE leads SET status='sending' WHERE id=? AND status=?").bind(lead.id,lead.status).run();
+  if (!Number(claim.meta?.changes || 0)) return { sent: false, why: "lead already claimed" };
+  if (await suppressed(env, lead.email)) {
+    await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(),lead.id).run();
+    return { sent: false, why: "suppressed" };
+  }
+  if (!(await coordinator("consume", { request_id: attempt }))) {
+    await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='sending'").bind(lead.status,lead.id).run();
+    return { sent: false, why: "coordination denied" };
+  }
   let status = "sent";
   let error = "";
   try {
     const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "coldread-store.pages.dev" });
     try { await s.send(from.user, lead.email, mime); } finally { await s.quit(); }
   } catch (e) {
-    status = "failed";
     error = String(e && e.message || e).slice(0, 300);
+    status = e_isRecipient(error) ? "failed" : "uncertain";
     if (e && e.failure === "auth") await setSetting(env, "mail_paused", `Gmail refused the app password for ${from.user}. Paste a fresh one in Settings.`);
     else if (e && e.failure === "policy") await setSetting(env, "mail_paused", `Gmail limit or policy refusal on ${from.user} at ${nowIso()}. Resume in Settings after a few hours.`);
   }
@@ -285,14 +304,17 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     .bind(lead.id, kind, lead.email, msg.subject, text, status, error, msgId, nowIso(), status === "sent" ? new Date(now).toISOString() : null).run();
   if (status === "sent") {
     const t = new Date(now).toISOString();
-    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=?").bind(t, msgId, nowIso(), lead.id).run();
-    else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=?").bind(t, nowIso(), lead.id).run();
-    else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
-    else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
+    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=? AND status='sending'").bind(t, msgId, nowIso(), lead.id).run();
+    else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=? AND status='sending'").bind(t, nowIso(), lead.id).run();
+    else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
+    else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
   } else if (e_isRecipient(error)) {
     // a full / temporarily refusing mailbox is not a bounce (owner 2026-11-04)
     const soft = /\b(5\.2\.2|4\.\d\.\d+)\b|mailbox (is )?full|over (the )?quota|quota exceeded|insufficient (storage|space)|temporar/i.test(error);
-    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=?").bind(soft ? "undeliverable" : "bounced", nowIso(), lead.id).run();
+    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=? AND status='sending'").bind(soft ? "undeliverable" : "bounced", nowIso(), lead.id).run();
+  } else {
+    // Never automatically resend an ambiguous transport or post-DATA failure.
+    await env.DB.prepare("UPDATE leads SET status='uncertain', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
   }
   return { sent: status === "sent", kind, to: lead.email, from: from.user, error };
 }

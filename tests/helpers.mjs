@@ -15,7 +15,7 @@ export function d1() {
 }
 
 export function env(extra = {}) {
-  return { DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", OUTREACH_START: "2020-01-01", ...extra };
+  return { MAIL_COORDINATOR_TEST: async () => true, DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", OUTREACH_START: "2020-01-01", ...extra };
 }
 
 /** routes: { "https://x/path": {status, body, headers} | (init)=>Response } ; unknown URL -> 404 */

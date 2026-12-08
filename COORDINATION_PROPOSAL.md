@@ -1,0 +1,5 @@
+# Coldread coordinated sender — incomplete, do not deploy or unpause
+
+Adds a Coldread-owned fail-closed gateway client, reservation and one-shot consumption, a conditional lead claim, rollback when the gateway denies consumption, and quarantine for uncertain SMTP outcomes. A claimed lead left `sending` after a crash requires manual reconciliation; it is not automatically retried. A late concurrent change to lead status is not overwritten by post-send updates. Tests use fake gateway/SMTP only.
+
+The Proofhand gateway and database are disabled, have no client tokens/routes and cannot authorize mail. Complete UID/UIDVALIDITY-aware inbox backfill, every sender/folder/alias and full message coverage, durable forwarding of every suppression into the shared store, mailbox identity verification, quota baseline, other venture clients and queue-safe migration remain missing. Existing follow-ups are also blocked by the parent partial-IMAP safety proposal. No real mail has been sent and this does not constitute parity. Never enable the gateway or deploy this branch as a complete system; Coldread's production mail pause remains on.
