@@ -124,10 +124,16 @@ export async function scanSome(env, { fetcher = fetch, n = 2, now = Date.now() }
 
 // ---------------------------------------------------------------- 3. replies + bounces (read-only IMAP)
 export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), now = Date.now() } = {}) {
-  const { results } = await env.DB.prepare("SELECT id, email, first_at, status FROM leads WHERE status IN ('contacted','followed','nudged') AND email != '' AND first_at >= ? ORDER BY first_at DESC LIMIT 40")
+  // A failed or partial run must never leave an earlier check looking fresh.
+  c.imapOkAt = "";
+  await setSetting(env, "imap_ok_at", "");
+  const { results } = await env.DB.prepare("SELECT id, email, first_at, status FROM leads WHERE status IN ('contacted','followed','nudged') AND email != '' AND first_at >= ? ORDER BY first_at DESC LIMIT 41")
     .bind(new Date(now - 30 * DAY).toISOString()).all();
-  const stamp = async () => { await setSetting(env, "imap_ok_at", new Date(now).toISOString()); c.imapOkAt = new Date(now).toISOString(); };
-  if (!results || !results.length) { await stamp(); return { checked: 0, replied: 0, bounced: 0 }; }
+  // This legacy check is bounded and cannot certify complete mailbox/backfill coverage.
+  // Record partial progress separately; never authorize follow-ups with a false freshness stamp.
+  const stamp = async () => { await setSetting(env, "imap_partial_at", new Date(now).toISOString()); };
+  if (!results || !results.length) return { checked: 0, replied: 0, bounced: 0 };
+  if (results.length > 40) throw new Error("inbox check has more leads than the safe coverage limit; follow-ups remain blocked");
   const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
   const replied = [], stopped = [], bounced = [], quiet = [];
   for (let i = 0; i < boxes.length; i++) {
@@ -141,18 +147,28 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
       for (const l of mine) {
         const uids = await imap.uidSearch(`SINCE ${since} FROM "${l.email.replace(/"/g, "")}"`);
         if (!uids.length) continue;
-        const msg = (await imap.fetchText(uids.slice(-1), 6000))[0];
-        const text = decodeBody(msg ? msg.text : "");
-        const words = ownWords(text);
-        // Owner 2026-11-04: full / unavailable / unmonitored / left is a delivery problem, never a stop.
-        const kind = classifyInbound({ from: l.email, text }).kind;
-        if (kind === "auto") continue;                                  // out-of-office: the sequence carries on
-        if (kind === "soft" || kind === "gone") { quiet.push(l); continue; }
-        (kind === "stop" ? stopped : kind === "bounce" ? bounced : replied).push({ ...l, words });
+        if (uids.length > 50) throw new Error("too many matching direct messages for complete bounded check");
+        const messages = await imap.fetchText(uids, 6000);
+        if (new Set(messages.map((m) => m.uid)).size !== new Set(uids).size || uids.some((uid) => !messages.some((m) => m.uid === uid)))
+          throw new Error("incomplete direct-message fetch");
+        const matches = messages.map((msg) => {
+          const text = decodeBody(msg.text);
+          return { kind: classifyInbound({ from: l.email, text }).kind, words: ownWords(text) };
+        });
+        // A later ordinary reply or auto-reply must not hide an earlier stop.
+        const match = matches.find((m) => m.kind === "stop") || matches.find((m) => m.kind === "bounce")
+          || matches.find((m) => m.kind === "soft" || m.kind === "gone") || matches.find((m) => m.kind !== "auto");
+        if (!match) continue;
+        if (match.kind === "soft" || match.kind === "gone") { quiet.push(l); continue; }
+        (match.kind === "stop" ? stopped : match.kind === "bounce" ? bounced : replied).push({ ...l, words: match.words });
       }
-      const bUids = (await imap.uidSearch(`SINCE ${since} OR FROM "mailer-daemon" FROM "postmaster"`)).slice(-10);
+      const bUids = await imap.uidSearch(`SINCE ${since} OR FROM "mailer-daemon" FROM "postmaster"`);
+      if (bUids.length > 100) throw new Error("too many delivery reports for complete bounded check");
       if (bUids.length) {
-        const reports = (await imap.fetchText(bUids)).map((m) => { const t = decodeBody(m.text); return { t: t.toLowerCase(), kind: classifyInbound({ from: "mailer-daemon@report", text: t }).kind }; });
+        const fetched = await imap.fetchText(bUids);
+        if (new Set(fetched.map((m) => m.uid)).size !== new Set(bUids).size || bUids.some((uid) => !fetched.some((m) => m.uid === uid)))
+          throw new Error("incomplete delivery-report fetch");
+        const reports = fetched.map((m) => { const t = decodeBody(m.text); return { t: t.toLowerCase(), kind: classifyInbound({ from: "mailer-daemon@report", text: t }).kind }; });
         const seen = (l) => [replied, stopped, bounced, quiet].some((a) => a.some((r) => r.id === l.id));
         for (const l of mine) {
           if (seen(l)) continue;
@@ -162,7 +178,6 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
       }
     } finally { await imap.logout(); }
   }
-  await stamp();
   for (const l of replied) {
     // T1 had no links: a real reply to it is owed the links (sendNext picks status 'reply_link' first, same thread)
     const owed = l.status === "contacted" && l.words;
@@ -183,6 +198,8 @@ export async function checkReplies(env, c, { open = (o) => ImapSession.open(o), 
     await env.DB.prepare("UPDATE leads SET status='bounced', updated_at=? WHERE id=?").bind(nowIso(), l.id).run();
     await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, 'bounced', ?)").bind(l.email.toLowerCase(), nowIso()).run();
   }
+  // Record partial progress only after all status/suppression writes have succeeded.
+  await stamp();
   return { checked: results.length, replied: replied.length, stopped: stopped.length, bounced: bounced.length, undeliverable: quiet.length };
 }
 

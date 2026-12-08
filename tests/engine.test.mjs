@@ -132,6 +132,8 @@ test("v2 sequence: day-7 follow-up with the links, day-14 nudge, same thread, on
   assert.equal(r.sent, false, "no follow-up without a fresh reply check");
   await checkReplies(e, c, { open: fakeImap(), now: TUESDAY });
   c = config(e, await getSettings(e));
+  assert.equal(c.imapOkAt, "", "bounded check cannot certify full mailbox coverage");
+  c.imapOkAt = iso(TUESDAY); // Synthetic external freshness for testing sender/threading only.
   r = await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp });
   assert.equal(r.kind, "follow");
   assert.match(smtp.sent[0].mime, /In-Reply-To: <m1@x>/);
@@ -143,6 +145,7 @@ test("v2 sequence: day-7 follow-up with the links, day-14 nudge, same thread, on
   assert.equal(smtp.sent.length, 1, "nothing before day 14");
   await checkReplies(e, c, { open: fakeImap(), now: TUESDAY + 7 * DAY });
   c = config(e, await getSettings(e));
+  c.imapOkAt = iso(TUESDAY + 7 * DAY); // Synthetic external freshness for sender test.
   r = await sendNext(e, c, { now: TUESDAY + 7 * DAY, smtpOpen: smtp });
   assert.equal(r.kind, "nudge");
   assert.match(smtp.sent[1].mime, /In-Reply-To: <m1@x>/);
@@ -181,6 +184,7 @@ test("stop replies suppress; out-of-office replies leave the sequence running", 
   let r = await checkReplies(e, c, { open: fakeImap({ texts: { "hello@sendly.dev": "Automatic reply: I am out of the office until Monday." } }), now: TUESDAY });
   assert.deepEqual([r.replied, r.stopped], [0, 0]);
   c = config(e, await getSettings(e));
+  c.imapOkAt = iso(TUESDAY); // Synthetic external freshness for sender test.
   const smtp = fakeSmtp();
   assert.equal((await sendNext(e, c, { now: TUESDAY, smtpOpen: smtp })).kind, "follow");
   r = await checkReplies(e, c, { open: fakeImap({ texts: { "hello@sendly.dev": "Stop" } }), now: TUESDAY + DAY });
@@ -299,4 +303,46 @@ test("public pages render; console needs the password; unsubscribe works with a 
   assert.equal((await call(e, `/u?e=hi%40u.io&t=${t}`, { method: "POST" })).status, 200);
   assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='u.io'").first()).status, "unsubscribed");
   assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hi@u.io'").first());
+});
+
+test("partial inbox check never authorizes follow-ups; an earlier stop beats a later reply", async () => {
+  const e = mkEnv(); await ready(e); await contacted(e, TUESDAY - 7 * DAY);
+  await setSetting(e, "imap_ok_at", iso(TUESDAY));
+  const c = config(e, await getSettings(e));
+  const open = async () => ({
+    async examine() {},
+    async uidSearch(q) { return /mailer-daemon/i.test(q) ? [] : [1, 2]; },
+    async fetchText() { return [{ uid: 1, text: "Please stop emailing me." }, { uid: 2, text: "Thanks for your note." }]; },
+    async logout() {},
+  });
+  const r = await checkReplies(e, c, { open, now: TUESDAY });
+  assert.equal(r.stopped, 1);
+  assert.equal((await getSettings(e)).imap_ok_at, "");
+  assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hello@sendly.dev'").first());
+});
+
+test("an overfull lead set or incomplete fetch cannot leave a fresh IMAP stamp", async () => {
+  const e = mkEnv(); await ready(e);
+  for (let i=0; i<41; i++) await e.DB.prepare("INSERT INTO leads (source,source_id,product,url,domain,status,findings,email,posted_at,created_at,first_at) VALUES ('hn',?,?,?,?,'contacted','[]',?,?,?,?)")
+    .bind(`id${i}`, `P${i}`, `https://site${i}.test`, `site${i}.test`, `a@site${i}.test`, iso(TUESDAY-DAY), iso(TUESDAY-DAY), iso(TUESDAY-DAY)).run();
+  await setSetting(e, "imap_ok_at", iso(TUESDAY));
+  const c = config(e, await getSettings(e));
+  await assert.rejects(() => checkReplies(e,c,{open:fakeImap(),now:TUESDAY}), /coverage limit/);
+  assert.equal((await getSettings(e)).imap_ok_at, "");
+  const e2=mkEnv(); await ready(e2); await contacted(e2,TUESDAY-DAY);
+  await setSetting(e2, "imap_ok_at", iso(TUESDAY));
+  const bad=async()=>({async examine(){},async uidSearch(q){return /mailer-daemon/i.test(q)?[]:[1,2]},async fetchText(){return [{uid:2,text:"Hello"}]},async logout(){}});
+  const c2=config(e2,await getSettings(e2));
+  await assert.rejects(()=>checkReplies(e2,c2,{open:bad,now:TUESDAY}), /incomplete direct-message fetch/);
+  assert.equal((await getSettings(e2)).imap_ok_at, "");
+});
+
+test("delivery report older than the latest ten is examined", async () => {
+  const e=mkEnv(); await ready(e); await contacted(e,TUESDAY-DAY);
+  const reports=Array.from({length:11},(_,i)=>({uid:i+100,text:i===0?"Delivery to hello@sendly.dev failed permanently: user unknown 550 5.1.1":"Other delivery report"}));
+  const open=async()=>({async examine(){},async uidSearch(q){return /mailer-daemon/i.test(q)?reports.map(r=>r.uid):[]},async fetchText(){return reports},async logout(){}});
+  const r=await checkReplies(e,config(e,await getSettings(e)),{open,now:TUESDAY});
+  assert.equal(r.bounced,1);
+  assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hello@sendly.dev'").first());
+  assert.equal((await getSettings(e)).imap_ok_at, "");
 });
