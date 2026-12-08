@@ -10,7 +10,6 @@ import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./h
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
 import { decodeBody, ownWords, boxIndex, classifyInbound } from "./replies.js";
-import { briefPdf } from "./brief.js";
 import { SmtpSession, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
@@ -248,17 +247,16 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const unsub = `${c.site}/u?e=${encodeURIComponent(lead.email)}&t=${await unsubToken(env, lead.email)}`;
   const msg = (kind === "first" ? firstTouch : kind === "follow" ? followUp : kind === "nudge" ? nudge : linkReply)(lead, findings, env);
   const text = withPostal(msg.text, c.postal);
-  const msgId = `<${crypto.randomUUID()}@jacarandalabs.pages.dev>`;
+  const msgId = `<${crypto.randomUUID()}@coldread-store.pages.dev>`;
   const threaded = kind !== "first" && lead.first_msgid;
   const mime = buildMime({
-    from: from.user, fromName: `${c.fromName}, Jacaranda Labs`, to: lead.email, subject: msg.subject, text,
+    from: from.user, fromName: `${c.fromName}, Coldread`, to: lead.email, subject: msg.subject, text,
     messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
-    ...(msg.brief ? { attachments: [briefPdf(lead, findings, env, c.postal)] } : {}),
   }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
   let status = "sent";
   let error = "";
   try {
-    const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "jacarandalabs.pages.dev" });
+    const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "coldread-store.pages.dev" });
     try { await s.send(from.user, lead.email, mime); } finally { await s.quit(); }
   } catch (e) {
     status = "failed";

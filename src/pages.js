@@ -15,33 +15,16 @@ function shell(title, body, { desc = "", robots = "index,follow" } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="robots" content="${robots}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><style>${CSS}</style></head>
-<body><div class="w"><header><a href="/mechanism-audit"><span class="mark"></span>&nbsp;&nbsp;Jacaranda Labs</a><a href="https://jacarandalabs.pages.dev/">All ventures ↗</a></header>${body}
-<footer>Jacaranda Labs · Courage Garikai · <a href="mailto:mechanismaudit@atomicmail.io">mechanismaudit@atomicmail.io</a> · <a href="${BOOK_URL}">Proof of Mechanism</a> · <a href="/self-check">Free self-check</a></footer></div></body></html>`;
+<body><div class="w"><header><a href="/mechanism-audit"><span class="mark"></span>&nbsp;&nbsp;Coldread</a><a href="https://coldread-store.pages.dev/">Coldread storefront ↗</a></header>${body}
+<footer>Coldread · <a href="mailto:mechanismaudit@atomicmail.io">mechanismaudit@atomicmail.io</a> · <a href="${BOOK_URL}">Proof of Mechanism</a> · <a href="/self-check">Free self-check</a></footer></div></body></html>`;
 }
 
 export function offerPage(env) {
-  const buy = env.MA_CHECKOUT_URL
-    ? `<a class="btn" href="${esc(env.MA_CHECKOUT_URL)}">Book the audit · $450</a>`
-    : `<span class="btn ghost" aria-disabled="true">Checkout opens soon</span> &nbsp;<a class="btn" href="mailto:mechanismaudit@atomicmail.io?subject=Mechanism%20Audit">Write to book a founding place</a>`;
-  return shell("Mechanism Audit · Know what is real in your product · Jacaranda Labs", `
-<h1>It demos beautifully.<br>Is it real behind the screens?</h1>
-<p class="lead">You built fast, maybe with Claude, Cursor, Lovable or a team moving at full speed. The screens are there. Customers are arriving. And somewhere in the back of your mind is a quiet question: which of these promises does the code actually keep?</p>
-<p>Founders are usually the last to find out. The first angry customer finds out first, or the investor's engineer in due diligence, or the enterprise buyer who asks to see the SOC 2 page. That is a lonely way to learn what your product really does.</p>
-<h2>What it feels like afterwards</h2>
-<p>You open your laptop on Monday and you know. Not a feeling: a written map. Every claim on your site, traced to the code that keeps it or the gap where it doesn't. A ranked list of what to fix first. A clear decision on each part: keep it, repair it, or rebuild it. You can sell, raise or scale with your eyes open.</p>
-<div class="card"><b>The Mechanism Audit</b>
-<ul class="t"><li><b>Claim–mechanism map:</b> every promise on your site and in your docs, traced to the code that does or doesn't keep it.</li>
-<li><b>Ranked defect list:</b> what breaks, what's missing, what only looks finished, in the order it would hurt you.</li>
-<li><b>Keep / repair / rebuild decision</b> for each part, in writing.</li>
-<li><b>30-minute walkthrough call</b> to go through it together.</li></ul>
-<p class="muted">Delivered within 5 working days of access to the repository and the live product. Read-only access is enough.</p>
-<p class="price">$450 <s>$1,200</s></p><p class="muted">Founding price for the first five clients (code FOUNDING5 at checkout), then $1,200.</p>
-<p>${buy}</p></div>
-<h2>Where the method comes from</h2>
-<p>I wrote <a href="${BOOK_URL}"><i>Proof of Mechanism</i></a> on exactly this problem: telling the difference between software that is complete and software that only looks complete. The audit is that method, applied to your product, by the person who wrote it.</p>
-<h2>Not ready to talk? Start free.</h2>
-<p>Run the <a href="/self-check">fifteen-minute self-check</a> on your own product. No sign-up, nothing to install. It's the first pass of the audit, so you can see for yourself whether the full version is worth it.</p>
-<p class="muted">Questions first? Write to <a href="mailto:mechanismaudit@atomicmail.io">mechanismaudit@atomicmail.io</a>. A free 15-minute call is always on offer.</p>`, { desc: "A 5-day written audit for products built fast or with AI coding agents: every promise on your site traced to the code that keeps it. $450 founding price." });
+  return shell("Coldread · Know what is real in your product", `
+<h1>Coldread</h1><p class="lead">A written review of your product's public-facing experience.</p>
+<p>For the current audit description and terms, see the Coldread storefront.</p>
+<p><a class="btn" href="https://coldread-store.pages.dev/">Visit Coldread</a></p>
+<p>The former Mechanism Audit page is now Coldread. The previous self-check remains available <a href="/self-check">here</a>.</p>`, { desc: "Coldread product review." });
 }
 
 export const CHECKS = [
@@ -57,15 +40,15 @@ export const CHECKS = [
   ["Write down the three things you'd hate a customer to discover.", "Those three, in that order, are where the audit starts."],
 ];
 export function selfCheckPage() {
-  return shell("Free self-check: is your product real behind the screens? · Jacaranda Labs", `
+  return shell("Free self-check: is your product real behind the screens? · Coldread", `
 <h1>Fifteen minutes. Ten checks.<br>No sign-up.</h1>
 <p class="lead">Built fast, or with AI coding agents? Walk through these on your own product today. Tick each one only when you have seen it work with your own eyes, not when you believe it does.</p>
 ${CHECKS.map(([q, d], i) => `<label class="q"><input type="checkbox" name="c${i}"><b>${i + 1}. ${esc(q)}</b>${esc(d)}</label>`).join("")}
-<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> That's normal, and it's exactly what the <a href="/mechanism-audit">Mechanism Audit</a> maps in full: every promise traced to the code that keeps it, with a ranked list of fixes. Founding price $450 for the first five.</div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
+<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> See the <a href="https://coldread-store.pages.dev/">Coldread storefront</a> for current audit details and terms.</div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
 }
 
-export const unsubPage = (ok) => shell("Unsubscribed · Jacaranda Labs", ok
-  ? `<h1>Done. You won't hear from me again.</h1><p class="lead">Sorry for the interruption, and good luck with the launch.</p><p class="muted">Courage Garikai, Jacaranda Labs</p>`
+export const unsubPage = (ok) => shell("Unsubscribed · Coldread", ok
+  ? `<h1>Done. You won't hear from me again.</h1><p class="lead">Sorry for the interruption, and good luck with the launch.</p><p class="muted">Courage Garikai, Coldread</p>`
   : `<h1>That link didn't work.</h1><p>Reply to the email with the word "unsubscribe" and I will remove you by hand.</p>`, { robots: "noindex" });
 
 // ---------------------------------------------------------------- console
@@ -75,9 +58,9 @@ h1{font-size:20px}h2{font-size:16px;margin:26px 0 8px}table{width:100%;border-co
 .bad{background:#fff4e5;border:1px solid #f3c88b;border-radius:10px;padding:10px 14px}.ok{background:#eaf7ee;border:1px solid #a7dcb6;border-radius:10px;padding:10px 14px}
 textarea{width:100%;font:13px/1.4 ui-monospace,monospace}input[type=text],input[type=password],input[type=number]{padding:6px;width:100%;max-width:420px}button{padding:6px 12px;border-radius:8px;border:1px solid #5b2d8e;background:#5b2d8e;color:#fff;cursor:pointer}
 button.g{background:#fff;color:#5b2d8e}form.i{display:inline}.d{background:#fff;border:1px solid #e3dcee;border-radius:10px;padding:12px;margin:10px 0}.m{color:#776c86}`;
-const ashell = (body) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Mechanism Audit desk</title><style>${ACSS}</style></head><body><div class="w">${body}</div></body></html>`;
+const ashell = (body) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Coldread desk</title><style>${ACSS}</style></head><body><div class="w">${body}</div></body></html>`;
 
-export const loginPage = (err) => ashell(`<h1>Mechanism Audit desk</h1>${err ? `<p class="bad">${esc(err)}</p>` : ""}<form method="post" action="/admin/login"><p><input type="password" name="password" placeholder="Password" autofocus></p><button>Sign in</button></form>`);
+export const loginPage = (err) => ashell(`<h1>Coldread desk</h1>${err ? `<p class="bad">${esc(err)}</p>` : ""}<form method="post" action="/admin/login"><p><input type="password" name="password" placeholder="Password" autofocus></p><button>Sign in</button></form>`);
 
 const btn = (action, label, fields = {}, cls = "") => `<form class="i" method="post" action="${action}">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("")}<button class="${cls}">${esc(label)}</button></form>`;
 
@@ -94,7 +77,7 @@ ${btn("/admin/lead", "I sent it", { id: l.id, to: "done" })} ${btn("/admin/lead"
   const out = d.outbox.map((o) => `<tr><td>${esc((o.sent_at || o.created_at || "").slice(0, 16).replace("T", " "))}</td><td>${esc(o.kind)}</td><td>${esc(o.to_email)}</td><td><details><summary>${esc(o.subject)}</summary><pre style="white-space:pre-wrap">${esc(o.body)}</pre></details></td><td>${esc(o.status)}${o.error ? `<br><span class="m">${esc(o.error)}</span>` : ""}</td></tr>`).join("");
   const ev = d.events.map((e) => `<tr><td>${esc(e.at.slice(0, 16).replace("T", " "))}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td></tr>`).join("");
   const s = d.s;
-  return ashell(`<h1>Mechanism Audit desk <span class="m">· Jacaranda Labs</span></h1>${block}
+  return ashell(`<h1>Coldread desk <span class="m">· Coldread</span></h1>${block}
 <p>${counts}<span class="k"><b>${d.sent.day}/${d.c.daily}</b>sent today</span></p>
 <p class="m">Last automatic tick (every 10 minutes): ${esc(d.s.last_tick || "none yet")}</p>
 <p>${btn("/admin/run", "Run a tick now (hunt + check + send if allowed)")} ${btn("/admin/test-mail", "Send a test email to the Gmail box", {}, "g")}</p>

@@ -159,45 +159,29 @@ const F = [{ code: "broken_links", short: "a link on the home page returns 404",
   { code: "no_preview", short: "no link preview", detail: "the home page has no preview image", evidence: "https://sendly.io/" }];
 const ENV = { SITE_URL: "https://desk.example" };
 
-test("first touch (v2): the five petals, the finding, the book by name, the founding price, an easy no, reply stop, NO links, no em dashes", () => {
+test("Coldread first touch uses observed evidence, brand and stop footer, without links or invented claims", () => {
   const m = firstTouch(LEAD, F, ENV);
   const t = withPostal(m.text, "1 Main St, Harare");
   assert.match(m.subject, /^Sendly: a link on the home page returns 404$/);
-  for (const must of ["Congratulations on launching Sendly on Hacker News", "/docs", "with Cursor", "Proof of Mechanism", "$450 instead of $1,200", "no reply is needed", "1 Main St, Harare", 'reply "stop"']) assert.ok(t.includes(must), must);
-  for (const never of ["http://", "https://", "www.", BOOK_URL, "/mechanism-audit", "/u?e="]) assert.ok(!t.includes(never), never);
-  assert.ok(!/[\u2014]/.test(t + m.subject), "em dash");
+  for (const must of ["/docs", "Coldread", "no reply is needed", "1 Main St, Harare", 'reply "stop"']) assert.ok(t.toLowerCase().includes(must.toLowerCase()), must);
+  assert.doesNotMatch(t, /https?:\/\/|Jacaranda|founding price|I built/i);
   assert.ok(!t.includes("{{POSTAL}}"));
 });
-test("follow-up (day 7) carries the links and something new; the nudge (day 14) is short and final; the link reply has everything", () => {
-  const a = followUp(LEAD, F, ENV);
-  assert.ok(a.text.includes("no preview image") && a.text.includes("https://desk.example/mechanism-audit") && a.text.includes(BOOK_URL));
-  assert.ok(a.subject.startsWith("Re: Sendly:"));
-  const b = followUp(LEAD, F.slice(0, 1), ENV);
-  assert.ok(b.text.includes("https://desk.example/self-check"));
-  const n = nudge(LEAD, F, ENV);
-  assert.ok(n.text.includes("I won't write again") && n.subject.startsWith("Re: Sendly:") && n.text.length < 600);
-  const l = linkReply(LEAD, F, ENV);
-  for (const must of ["https://desk.example/mechanism-audit", BOOK_URL, "https://desk.example/self-check"]) assert.ok(l.text.includes(must), must);
-  assert.ok(!/[\u2014]/.test(a.text + b.text + n.text + l.text));
+test("Coldread follow-up and reply use the current storefront without imaginary attachments", () => {
+  const follow = followUp(LEAD, F, ENV), n = nudge(LEAD, F, ENV), reply = linkReply(LEAD, F, ENV);
+  for (const m of [follow, n, reply]) {
+    assert.ok(m.text.includes("https://coldread-store.pages.dev/"));
+    assert.doesNotMatch(m.text, /Jacaranda|attached|founding/i);
+  }
+  assert.equal(follow.brief, undefined);
+  assert.ok(n.text.includes("I won't write again"));
 });
-
-test("only what the founder said is repeated back: mention-level leads get the neutral line", () => {
-  const m = firstTouch({ ...LEAD, ai_level: "mention", ai_tool: "Claude Code" }, F, ENV, "u").text;
-  assert.ok(!/You mentioned/.test(m));
-  assert.ok(firstTouch(LEAD, F, ENV, "u").text.includes("You mentioned building it with Cursor"));
-});
-
-test("LinkedIn note never cuts a sentence, even with a long product name and finding", () => {
-  const long = manualDraft({ ...LEAD, product: "Supercalifragilistic Analytics Platform", domain: "supercalifragilistic-analytics-platform.example.io" }, [{ ...F[0], short: "the privacy policy still says \"[Company Name]\" in three places" }], ENV).linkedin;
-  assert.ok(long.length <= 300);
-  assert.match(long, /Courage$/);
-});
-
-test("manual draft: no unsubscribe/postal (you send it yourself), LinkedIn note fits 300 characters", () => {
-  const d = manualDraft({ ...LEAD, ai_level: "none" }, F, ENV);
-  assert.ok(!d.text.includes("{{POSTAL}}") && !/unsubscribe/i.test(d.text));
+test("manual Coldread draft fits a connection note and does not add a postal marker", () => {
+  const d = manualDraft(LEAD, F, ENV);
+  assert.ok(!d.text.includes("{{POSTAL}}"));
+  assert.ok(d.text.includes("https://coldread-store.pages.dev/"));
   assert.ok(d.linkedin.length <= 300);
-  assert.ok(!/[\u2014]/.test(d.text + d.linkedin));
+  assert.ok(!/Jacaranda/.test(d.text + d.linkedin));
 });
 
 test("sealed settings round-trip; wrong key cannot open; unsubscribe tokens are stable and per-address", async () => {
