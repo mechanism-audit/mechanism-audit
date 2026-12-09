@@ -7,11 +7,12 @@
 //               follow-ups owed first, then the freshest, best-fitting first touch
 // No finding -> no message. No published email -> a ready draft in the console (contact form / LinkedIn).
 import { coordinationClient } from "./coordination.js";
+import { flushSuppressions, hasPendingSuppressions } from "./suppression-sync.js";
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
 import { decodeBody, ownWords, boxIndex, classifyInbound } from "./replies.js";
-import { SmtpSession, buildMime } from "./smtp.js";
+import { SmtpSession, SmtpError, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
 
@@ -249,6 +250,7 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   if (!inWindow(c, new Date(now))) return { sent: false, why: "outside the sending window" };
   const coordinator = coordinationClient(env);
   if (!coordinator) return { sent: false, why: "mail coordination unavailable" };
+  if (!(await flushSuppressions(env.DB, coordinator))) return { sent: false, why: "suppression synchronization pending" };
   const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
   const from = boxes[box];
   if (!from) return { sent: false, why: "no such box" };
@@ -289,14 +291,30 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='sending'").bind(lead.status,lead.id).run();
     return { sent: false, why: "coordination denied" };
   }
+  // The lead or the local suppression outbox may have changed while consume was in flight.
+  // This narrows, but cannot eliminate, the race between the final check and SMTP.
+  try {
+    const current = await env.DB.prepare("SELECT status FROM leads WHERE id=?").bind(lead.id).first();
+    const latest = config(env, await getSettings(env));
+    if (current?.status !== "sending" || blockers(latest).length || await suppressed(env, lead.email) || await hasPendingSuppressions(env.DB)) {
+      // Restore only our own claim; never overwrite a concurrently recorded stop.
+      if (await suppressed(env, lead.email))
+        await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(),lead.id).run();
+      else
+        await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='sending'").bind(lead.status,lead.id).run();
+      return { sent:false, why:"local safety state changed" };
+    }
+  } catch { return { sent:false, why:"local safety state unavailable" }; }
   let status = "sent";
   let error = "";
+  let recipientFailure = false;
   try {
     const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "coldread-store.pages.dev" });
-    try { await s.send(from.user, lead.email, mime); } finally { await s.quit(); }
+    try { await s.send(from.user, lead.email, mime); } finally { try { await s.quit(); } catch { /* teardown cannot undo a DATA response */ } }
   } catch (e) {
     error = String(e && e.message || e).slice(0, 300);
-    status = e_isRecipient(error) ? "failed" : "uncertain";
+    recipientFailure = e instanceof SmtpError && e.failure === "recipient";
+    status = recipientFailure ? "failed" : "uncertain";
     if (e && e.failure === "auth") await setSetting(env, "mail_paused", `Gmail refused the app password for ${from.user}. Paste a fresh one in Settings.`);
     else if (e && e.failure === "policy") await setSetting(env, "mail_paused", `Gmail limit or policy refusal on ${from.user} at ${nowIso()}. Resume in Settings after a few hours.`);
   }
@@ -308,17 +326,19 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=? AND status='sending'").bind(t, nowIso(), lead.id).run();
     else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
     else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
-  } else if (e_isRecipient(error)) {
-    // a full / temporarily refusing mailbox is not a bounce (owner 2026-11-04)
+  } else if (recipientFailure) {
+    // Even a temporary/full-mailbox refusal stops this sequence. Both kinds are
+    // durable local suppressions and enter the cross-venture sync outbox.
     const soft = /\b(5\.2\.2|4\.\d\.\d+)\b|mailbox (is )?full|over (the )?quota|quota exceeded|insufficient (storage|space)|temporar/i.test(error);
-    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=? AND status='sending'").bind(soft ? "undeliverable" : "bounced", nowIso(), lead.id).run();
+    const reason = soft ? "undeliverable" : "bounced";
+    await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, ?, ?)").bind(lead.email.toLowerCase(),reason,nowIso()).run();
+    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=? AND status='sending'").bind(reason, nowIso(), lead.id).run();
   } else {
     // Never automatically resend an ambiguous transport or post-DATA failure.
     await env.DB.prepare("UPDATE leads SET status='uncertain', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
   }
   return { sent: status === "sent", kind, to: lead.email, from: from.user, error };
 }
-const e_isRecipient = (err) => /SMTP rcpt 5\d\d/.test(err);
 
 // ---------------------------------------------------------------- the tick
 export async function tick(env, { fetcher = fetch, now = Date.now(), force = false, smtpOpen, imapOpen } = {}) {
