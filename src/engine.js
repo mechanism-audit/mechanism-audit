@@ -7,6 +7,7 @@
 //               follow-ups owed first, then the freshest, best-fitting first touch
 // No finding -> no message. No published email -> a ready draft in the console (contact form / LinkedIn).
 import { coordinationClient } from "./coordination.js";
+import { scanHistoryFolder, hasHistoryHold } from "./imap-history.js";
 import { flushSuppressions, hasPendingSuppressions } from "./suppression-sync.js";
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
@@ -228,19 +229,19 @@ export async function nextMessage(env, c, now = Date.now(), box = 0) {
   const n = Math.max(1, (c.boxes || []).length);
   const mine = (rows) => (rows || []).find((l) => boxIndex(l.email, n) === box) || null;
   const pick = async (sql, ...b) => mine((await env.DB.prepare(sql).bind(...b).all()).results);
-  const link = await pick("SELECT * FROM leads WHERE status='reply_link' ORDER BY replied_at LIMIT 20");
+  const link = await pick("SELECT * FROM leads WHERE status='reply_link' AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email) AND h.kind='historical_reply') ORDER BY replied_at LIMIT 20");
   if (link) return { kind: "link", lead: link };
   // T2/T3 only go out if the inbox was checked for a reply in the last 2 hours
   const inboxFresh = c.imapOkAt && now - Date.parse(c.imapOkAt) < 2 * 3600e3;
   if (inboxFresh) {
     const due = new Date(now - c.followDays * DAY).toISOString();
-    const t2 = await pick("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? ORDER BY first_at LIMIT 20", due);
+    const t2 = await pick("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY first_at LIMIT 20", due);
     if (t2) return { kind: "follow", lead: t2 };
-    const t3 = await pick("SELECT * FROM leads WHERE status='followed' AND follow_at <= ? ORDER BY follow_at LIMIT 20", due);
+    const t3 = await pick("SELECT * FROM leads WHERE status='followed' AND follow_at <= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY follow_at LIMIT 20", due);
     if (t3) return { kind: "nudge", lead: t3 };
   }
   if (await weekBrake(env, now)) return null;
-  const fresh = await pick("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? ORDER BY priority DESC, posted_at DESC LIMIT 20", new Date(now - c.freshDays * DAY).toISOString());
+  const fresh = await pick("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY priority DESC, posted_at DESC LIMIT 20", new Date(now - c.freshDays * DAY).toISOString());
   return fresh ? { kind: "first", lead: fresh } : null;
 }
 
@@ -257,9 +258,13 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const k = await sentCounts(env, now);
   const hourly = c.hourly * boxes.length;
   if (k.hour >= hourly) return { sent: false, why: `hourly cap reached (${k.hour}/${hourly})` };
-  const nm = await nextMessage(env, c, now, box);
+  let nm;
+  try { nm = await nextMessage(env, c, now, box); }
+  catch { return { sent:false, why:"history hold state unavailable" }; }
   if (!nm) return { sent: false, why: "nothing owed" };
   const { lead, kind } = nm;
+  try { if (await hasHistoryHold(env.DB,lead.email,kind)) return {sent:false,why:"historical reply requires review"}; }
+  catch { return {sent:false,why:"history hold state unavailable"}; }
   if (kind !== "link" && k.day >= c.daily) return { sent: false, why: `daily cap reached (${k.day}/${c.daily})` };
   if (await suppressed(env, lead.email)) {
     await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
@@ -296,7 +301,7 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   try {
     const current = await env.DB.prepare("SELECT status FROM leads WHERE id=?").bind(lead.id).first();
     const latest = config(env, await getSettings(env));
-    if (current?.status !== "sending" || blockers(latest).length || await suppressed(env, lead.email) || await hasPendingSuppressions(env.DB)) {
+    if (current?.status !== "sending" || blockers(latest).length || await suppressed(env, lead.email) || await hasPendingSuppressions(env.DB) || await hasHistoryHold(env.DB,lead.email,kind)) {
       // Restore only our own claim; never overwrite a concurrently recorded stop.
       if (await suppressed(env, lead.email))
         await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(),lead.id).run();
@@ -358,6 +363,15 @@ export async function tick(env, { fetcher = fetch, now = Date.now(), force = fal
     await env.DB.prepare("UPDATE leads SET status='stale', updated_at=? WHERE status='manual' AND posted_at < ?").bind(nowIso(), new Date(now - 21 * DAY).toISOString()).run();
     await env.DB.prepare("DELETE FROM events WHERE at < ?").bind(new Date(now - 30 * DAY).toISOString()).run();
     await setSetting(env, "tidy_day", today(d));
+  }
+  // Explicitly enabled partial backfill can run while sales remains paused. It
+  // never marks IMAP freshness and never creates or sends a message.
+  if (env.IMAP_HISTORY_ENABLED === "true" && c.boxes.length) {
+    const folders=["INBOX",env.IMAP_SPAM_FOLDER||"[Gmail]/Spam"];
+    const tasks=c.boxes.flatMap(box=>folders.map(folder=>({box,folder})));
+    const task=tasks[Math.floor(now/600000)%tasks.length];
+    try { report.history=await scanHistoryFolder(env,task.box,task.folder,{open:imapOpen,ownAddresses:c.boxes.map(b=>b.user)}); }
+    catch { report.history={error:"partial mailbox scan failed"}; }
   }
   const ready = !blockers(c).length;
   if (ready && (force || inWindow(c, d))) {
