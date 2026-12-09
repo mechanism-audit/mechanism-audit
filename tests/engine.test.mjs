@@ -243,7 +243,7 @@ test("Gmail refusing the password pauses mail until a new one is saved", async (
   const c = config(e, await getSettings(e));
   assert.ok(c.paused);
   assert.match((await sendNext(e, c, { now: TUESDAY + 60e3, smtpOpen: fakeSmtp() })).why, /paused/);
-  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='a.io'").first()).status, "ready", "lead stays ready for the next try");
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='a.io'").first()).status, "uncertain", "failed attempts require reconciliation");
 });
 
 test("tick: hunts once a day, scans, and sends at most one email per tick", async () => {
@@ -345,4 +345,26 @@ test("delivery report older than the latest ten is examined", async () => {
   assert.equal(r.bounced,1);
   assert.ok(await e.DB.prepare("SELECT 1 FROM suppress WHERE target='hello@sendly.dev'").first());
   assert.equal((await getSettings(e)).imap_ok_at, "");
+});
+
+test('Coldread coordination is fail-closed and leaves lead unchanged on denial', async()=>{
+  for(const deny of ['missing','reserve','consume']) {
+    const e=mkEnv();await ready(e);
+    await e.DB.prepare("INSERT INTO leads (source,source_id,product,url,domain,status,findings,email,posted_at,created_at) VALUES ('hn','z','Z','https://z.test','z.test','ready','[{\"short\":\"s\",\"detail\":\"d\"}]','hi@z.test',?,?)").bind(iso(TUESDAY-DAY),iso(TUESDAY)).run();
+    if(deny==='missing')delete e.MAIL_COORDINATOR_TEST;else e.MAIL_COORDINATOR_TEST=async op=>op!==deny;
+    const smtp=fakeSmtp(),before=await e.DB.prepare("SELECT * FROM leads WHERE domain='z.test'").first();
+    const result=await sendNext(e,config(e,await getSettings(e)),{now:TUESDAY,smtpOpen:smtp});
+    assert.equal(result.sent,false);assert.equal(smtp.sent.length,0);
+    assert.deepEqual(await e.DB.prepare("SELECT * FROM leads WHERE domain='z.test'").first(),before);
+  }
+});
+
+test('Coldread quarantines uncertain SMTP outcomes and never automatically retries',async()=>{
+  const e=mkEnv();await ready(e);
+  await e.DB.prepare("INSERT INTO leads (source,source_id,product,url,domain,status,findings,email,posted_at,created_at) VALUES ('hn','z','Z','https://z.test','z.test','ready','[{\"short\":\"s\",\"detail\":\"d\"}]','hi@z.test',?,?)").bind(iso(TUESDAY-DAY),iso(TUESDAY)).run();
+  let sends=0;const bad=async()=>({async send(){sends++;throw Error('connection lost after DATA')},async quit(){}});
+  await sendNext(e,config(e,await getSettings(e)),{now:TUESDAY,smtpOpen:bad});
+  assert.equal((await e.DB.prepare("SELECT status FROM leads WHERE domain='z.test'").first()).status,'uncertain');
+  assert.equal((await e.DB.prepare("SELECT status FROM outbox WHERE to_email='hi@z.test'").first()).status,'uncertain');
+  await sendNext(e,config(e,await getSettings(e)),{now:TUESDAY+60000,smtpOpen:bad});assert.equal(sends,1);
 });

@@ -63,12 +63,38 @@ export class ImapSession {
   async examine(mailbox) {
     const r = await this.cmd(`EXAMINE ${quote(mailbox)}`);
     if (r.status !== "OK") throw new ImapError("protocol", `EXAMINE ${mailbox}: ${r.text.slice(0, 160)}`);
-    return r;
+    const all = r.untagged.map(x => x.line).join("\n") + "\n" + r.text;
+    const number = re => Number(all.match(re)?.[1] || 0);
+    return { uidValidity:number(/UIDVALIDITY (\d+)/i), uidNext:number(/UIDNEXT (\d+)/i), exists:number(/\* (\d+) EXISTS/i) };
   }
   async uidSearch(criteria) {
     const r = await this.cmd(`UID SEARCH ${criteria}`);
     if (r.status !== "OK") throw new ImapError("protocol", `SEARCH: ${r.text.slice(0, 160)}`);
-    return r.untagged.filter((u) => /^\* SEARCH/i.test(u.line)).flatMap((u) => u.line.replace(/^\* SEARCH/i, "").trim().split(/\s+/)).map(Number).filter((n) => n > 0);
+    const rows = r.untagged.filter(u => /^\* SEARCH(?:\s|$)/i.test(u.line));
+    if (rows.length !== 1) throw new ImapError("protocol", "invalid SEARCH response");
+    const raw = rows[0].line.replace(/^\* SEARCH/i, "").trim();
+    if (!raw) return [];
+    const parts = raw.split(/\s+/);
+    if (parts.some(x => !/^[1-9]\d*$/.test(x) || !Number.isSafeInteger(Number(x)))) throw new ImapError("protocol", "invalid SEARCH UID");
+    const ids = parts.map(Number);
+    if (new Set(ids).size !== ids.length) throw new ImapError("protocol", "duplicate SEARCH UID");
+    return ids;
+  }
+  /** Header and bounded body, used by the partial historical scanner. */
+  async fetchHistory(uids, bytes=16000) {
+    if (!uids.length) return [];
+    const fields="FROM SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES AUTO-SUBMITTED PRECEDENCE CONTENT-TYPE CONTENT-TRANSFER-ENCODING X-FAILED-RECIPIENTS RETURN-PATH";
+    const r=await this.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (${fields})] BODY.PEEK[TEXT]<0.${bytes}>)`);
+    if(r.status!=="OK")throw new ImapError("protocol", "history FETCH failed");
+    return r.untagged.filter(u=>/^\* \d+ FETCH/i.test(u.line)).map(u=>{
+      const uid=Number(u.line.match(/\bUID (\d+)/i)?.[1] || 0);let header=null,text=null;
+      for(const m of u.line.matchAll(/BODY\[(HEADER[^\]]*|TEXT)\](?:<\d+>)?\s+(?:\u0000(\d+)\u0000|"((?:[^"\\]|\\.)*)")/gi)) {
+        const raw=m[2]!==undefined ? u.literals[Number(m[2])] : new TextEncoder().encode(m[3] ?? "");
+        if(!raw)throw new ImapError("protocol", "missing FETCH literal");
+        if(/^HEADER/i.test(m[1]))header=dec.decode(raw);else text=dec.decode(raw);
+      }
+      return {uid,header,text};
+    });
   }
   /** First `bytes` of each message's text (bounce reports name the failed address near the top). */
   async fetchText(uids, bytes = 3000) {

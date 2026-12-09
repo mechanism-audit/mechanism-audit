@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 export function d1() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0001_coordination_suppression_outbox.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0002_history_reply_holds.sql", import.meta.url), "utf8"));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -15,7 +17,7 @@ export function d1() {
 }
 
 export function env(extra = {}) {
-  return { DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", OUTREACH_START: "2020-01-01", ...extra };
+  return { MAIL_COORDINATOR_TEST: async () => true, DB: d1(), SIGNING_KEY: "test-signing-key", ADMIN_PASSWORD: "pw-123", SITE_URL: "https://desk.example", AUTO_OUTREACH: "on", OUTREACH_START: "2020-01-01", ...extra };
 }
 
 /** routes: { "https://x/path": {status, body, headers} | (init)=>Response } ; unknown URL -> 404 */

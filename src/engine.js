@@ -6,11 +6,14 @@
 //   4. send     at most ONE email per tick, inside the window, under the hourly and daily caps,
 //               follow-ups owed first, then the freshest, best-fitting first touch
 // No finding -> no message. No published email -> a ready draft in the console (contact form / LinkedIn).
+import { coordinationClient } from "./coordination.js";
+import { scanHistoryFolder, hasHistoryHold } from "./imap-history.js";
+import { flushSuppressions, hasPendingSuppressions } from "./suppression-sync.js";
 import { fetchShowHN, fetchProductHunt, leadFromHit, hnProfileEmails } from "./hunt.js";
 import { scanSite } from "./scan.js";
 import { firstTouch, followUp, nudge, linkReply, manualDraft, withPostal } from "./compose.js";
 import { decodeBody, ownWords, boxIndex, classifyInbound } from "./replies.js";
-import { SmtpSession, buildMime } from "./smtp.js";
+import { SmtpSession, SmtpError, buildMime } from "./smtp.js";
 import { ImapSession, imapDate } from "./imap.js";
 import { nowIso, today, getSettings, setSetting, logEvent, unsubToken } from "./lib.js";
 
@@ -226,19 +229,19 @@ export async function nextMessage(env, c, now = Date.now(), box = 0) {
   const n = Math.max(1, (c.boxes || []).length);
   const mine = (rows) => (rows || []).find((l) => boxIndex(l.email, n) === box) || null;
   const pick = async (sql, ...b) => mine((await env.DB.prepare(sql).bind(...b).all()).results);
-  const link = await pick("SELECT * FROM leads WHERE status='reply_link' ORDER BY replied_at LIMIT 20");
+  const link = await pick("SELECT * FROM leads WHERE status='reply_link' AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email) AND h.kind='historical_reply') ORDER BY replied_at LIMIT 20");
   if (link) return { kind: "link", lead: link };
   // T2/T3 only go out if the inbox was checked for a reply in the last 2 hours
   const inboxFresh = c.imapOkAt && now - Date.parse(c.imapOkAt) < 2 * 3600e3;
   if (inboxFresh) {
     const due = new Date(now - c.followDays * DAY).toISOString();
-    const t2 = await pick("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? ORDER BY first_at LIMIT 20", due);
+    const t2 = await pick("SELECT * FROM leads WHERE status='contacted' AND follow_at IS NULL AND first_at <= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY first_at LIMIT 20", due);
     if (t2) return { kind: "follow", lead: t2 };
-    const t3 = await pick("SELECT * FROM leads WHERE status='followed' AND follow_at <= ? ORDER BY follow_at LIMIT 20", due);
+    const t3 = await pick("SELECT * FROM leads WHERE status='followed' AND follow_at <= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY follow_at LIMIT 20", due);
     if (t3) return { kind: "nudge", lead: t3 };
   }
   if (await weekBrake(env, now)) return null;
-  const fresh = await pick("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? ORDER BY priority DESC, posted_at DESC LIMIT 20", new Date(now - c.freshDays * DAY).toISOString());
+  const fresh = await pick("SELECT * FROM leads WHERE status='ready' AND posted_at >= ? AND NOT EXISTS (SELECT 1 FROM history_reply_holds h WHERE h.email=lower(leads.email)) ORDER BY priority DESC, posted_at DESC LIMIT 20", new Date(now - c.freshDays * DAY).toISOString());
   return fresh ? { kind: "first", lead: fresh } : null;
 }
 
@@ -246,15 +249,22 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
   const b = blockers(c);
   if (b.length) return { sent: false, why: `waiting for: ${b.join("; ")}` };
   if (!inWindow(c, new Date(now))) return { sent: false, why: "outside the sending window" };
+  const coordinator = coordinationClient(env);
+  if (!coordinator) return { sent: false, why: "mail coordination unavailable" };
+  if (!(await flushSuppressions(env.DB, coordinator))) return { sent: false, why: "suppression synchronization pending" };
   const boxes = c.boxes && c.boxes.length ? c.boxes : [{ user: c.gmailUser, pass: c.gmailPass }];
   const from = boxes[box];
   if (!from) return { sent: false, why: "no such box" };
   const k = await sentCounts(env, now);
   const hourly = c.hourly * boxes.length;
   if (k.hour >= hourly) return { sent: false, why: `hourly cap reached (${k.hour}/${hourly})` };
-  const nm = await nextMessage(env, c, now, box);
+  let nm;
+  try { nm = await nextMessage(env, c, now, box); }
+  catch { return { sent:false, why:"history hold state unavailable" }; }
   if (!nm) return { sent: false, why: "nothing owed" };
   const { lead, kind } = nm;
+  try { if (await hasHistoryHold(env.DB,lead.email,kind)) return {sent:false,why:"historical reply requires review"}; }
+  catch { return {sent:false,why:"history hold state unavailable"}; }
   if (kind !== "link" && k.day >= c.daily) return { sent: false, why: `daily cap reached (${k.day}/${c.daily})` };
   if (await suppressed(env, lead.email)) {
     await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
@@ -270,14 +280,46 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     from: from.user, fromName: `${c.fromName}, Coldread`, to: lead.email, subject: msg.subject, text,
     messageId: msgId, ...(kind === "link" ? {} : { listUnsubscribe: unsub, listUnsubscribeMailto: from.user }),
   }).replace("MIME-Version: 1.0", threaded ? `In-Reply-To: ${lead.first_msgid}\r\nReferences: ${lead.first_msgid}\r\nMIME-Version: 1.0` : "MIME-Version: 1.0");
+  const attempt = crypto.randomUUID();
+  if (!(await coordinator("reserve", { request_id: attempt, mailbox: from.user, recipient: lead.email,
+        mail_class: kind === "link" ? "transactional" : "cold" })))
+    return { sent: false, why: "coordination denied" };
+  // Claim without changing any queued lead on a denied reserve. A crash leaves the lead
+  // in 'sending' for human reconciliation; it is never automatically reclaimed.
+  const claim = await env.DB.prepare("UPDATE leads SET status='sending' WHERE id=? AND status=?").bind(lead.id,lead.status).run();
+  if (!Number(claim.meta?.changes || 0)) return { sent: false, why: "lead already claimed" };
+  if (await suppressed(env, lead.email)) {
+    await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(),lead.id).run();
+    return { sent: false, why: "suppressed" };
+  }
+  if (!(await coordinator("consume", { request_id: attempt }))) {
+    await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='sending'").bind(lead.status,lead.id).run();
+    return { sent: false, why: "coordination denied" };
+  }
+  // The lead or the local suppression outbox may have changed while consume was in flight.
+  // This narrows, but cannot eliminate, the race between the final check and SMTP.
+  try {
+    const current = await env.DB.prepare("SELECT status FROM leads WHERE id=?").bind(lead.id).first();
+    const latest = config(env, await getSettings(env));
+    if (current?.status !== "sending" || blockers(latest).length || await suppressed(env, lead.email) || await hasPendingSuppressions(env.DB) || await hasHistoryHold(env.DB,lead.email,kind)) {
+      // Restore only our own claim; never overwrite a concurrently recorded stop.
+      if (await suppressed(env, lead.email))
+        await env.DB.prepare("UPDATE leads SET status='unsubscribed', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(),lead.id).run();
+      else
+        await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='sending'").bind(lead.status,lead.id).run();
+      return { sent:false, why:"local safety state changed" };
+    }
+  } catch { return { sent:false, why:"local safety state unavailable" }; }
   let status = "sent";
   let error = "";
+  let recipientFailure = false;
   try {
     const s = await smtpOpen({ host: env.SMTP_HOST || "smtp.gmail.com", port: 465, user: from.user, pass: from.pass, helo: "coldread-store.pages.dev" });
-    try { await s.send(from.user, lead.email, mime); } finally { await s.quit(); }
+    try { await s.send(from.user, lead.email, mime); } finally { try { await s.quit(); } catch { /* teardown cannot undo a DATA response */ } }
   } catch (e) {
-    status = "failed";
     error = String(e && e.message || e).slice(0, 300);
+    recipientFailure = e instanceof SmtpError && e.failure === "recipient";
+    status = recipientFailure ? "failed" : "uncertain";
     if (e && e.failure === "auth") await setSetting(env, "mail_paused", `Gmail refused the app password for ${from.user}. Paste a fresh one in Settings.`);
     else if (e && e.failure === "policy") await setSetting(env, "mail_paused", `Gmail limit or policy refusal on ${from.user} at ${nowIso()}. Resume in Settings after a few hours.`);
   }
@@ -285,18 +327,23 @@ export async function sendNext(env, c, { now = Date.now(), smtpOpen = (o) => Smt
     .bind(lead.id, kind, lead.email, msg.subject, text, status, error, msgId, nowIso(), status === "sent" ? new Date(now).toISOString() : null).run();
   if (status === "sent") {
     const t = new Date(now).toISOString();
-    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=?").bind(t, msgId, nowIso(), lead.id).run();
-    else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=?").bind(t, nowIso(), lead.id).run();
-    else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
-    else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=?").bind(nowIso(), lead.id).run();
-  } else if (e_isRecipient(error)) {
-    // a full / temporarily refusing mailbox is not a bounce (owner 2026-11-04)
+    if (kind === "first") await env.DB.prepare("UPDATE leads SET status='contacted', first_at=?, first_msgid=?, updated_at=? WHERE id=? AND status='sending'").bind(t, msgId, nowIso(), lead.id).run();
+    else if (kind === "follow") await env.DB.prepare("UPDATE leads SET status='followed', follow_at=?, updated_at=? WHERE id=? AND status='sending'").bind(t, nowIso(), lead.id).run();
+    else if (kind === "nudge") await env.DB.prepare("UPDATE leads SET status='nudged', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
+    else await env.DB.prepare("UPDATE leads SET status='replied', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
+  } else if (recipientFailure) {
+    // Even a temporary/full-mailbox refusal stops this sequence. Both kinds are
+    // durable local suppressions and enter the cross-venture sync outbox.
     const soft = /\b(5\.2\.2|4\.\d\.\d+)\b|mailbox (is )?full|over (the )?quota|quota exceeded|insufficient (storage|space)|temporar/i.test(error);
-    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=?").bind(soft ? "undeliverable" : "bounced", nowIso(), lead.id).run();
+    const reason = soft ? "undeliverable" : "bounced";
+    await env.DB.prepare("INSERT OR IGNORE INTO suppress (target, reason, at) VALUES (?, ?, ?)").bind(lead.email.toLowerCase(),reason,nowIso()).run();
+    await env.DB.prepare("UPDATE leads SET status=?, updated_at=? WHERE id=? AND status='sending'").bind(reason, nowIso(), lead.id).run();
+  } else {
+    // Never automatically resend an ambiguous transport or post-DATA failure.
+    await env.DB.prepare("UPDATE leads SET status='uncertain', updated_at=? WHERE id=? AND status='sending'").bind(nowIso(), lead.id).run();
   }
   return { sent: status === "sent", kind, to: lead.email, from: from.user, error };
 }
-const e_isRecipient = (err) => /SMTP rcpt 5\d\d/.test(err);
 
 // ---------------------------------------------------------------- the tick
 export async function tick(env, { fetcher = fetch, now = Date.now(), force = false, smtpOpen, imapOpen } = {}) {
@@ -316,6 +363,15 @@ export async function tick(env, { fetcher = fetch, now = Date.now(), force = fal
     await env.DB.prepare("UPDATE leads SET status='stale', updated_at=? WHERE status='manual' AND posted_at < ?").bind(nowIso(), new Date(now - 21 * DAY).toISOString()).run();
     await env.DB.prepare("DELETE FROM events WHERE at < ?").bind(new Date(now - 30 * DAY).toISOString()).run();
     await setSetting(env, "tidy_day", today(d));
+  }
+  // Explicitly enabled partial backfill can run while sales remains paused. It
+  // never marks IMAP freshness and never creates or sends a message.
+  if (env.IMAP_HISTORY_ENABLED === "true" && c.boxes.length) {
+    const folders=["INBOX",env.IMAP_SPAM_FOLDER||"[Gmail]/Spam"];
+    const tasks=c.boxes.flatMap(box=>folders.map(folder=>({box,folder})));
+    const task=tasks[Math.floor(now/600000)%tasks.length];
+    try { report.history=await scanHistoryFolder(env,task.box,task.folder,{open:imapOpen,ownAddresses:c.boxes.map(b=>b.user)}); }
+    catch { report.history={error:"partial mailbox scan failed"}; }
   }
   const ready = !blockers(c).length;
   if (ready && (force || inWindow(c, d))) {
