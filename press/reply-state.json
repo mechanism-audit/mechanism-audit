@@ -5,14 +5,16 @@
   "at://did:plc:2q5wgrrhxqxv2h5qnr3j7pkc/app.bsky.feed.post/3n3wzbq5rii2z",
   "at://did:plc:wyn2i74xzf5dtdlfes3pjoc5/app.bsky.feed.post/3n3zxpbu2uu2j",
   "at://did:plc:zhoknve3qhvqvbg56olfxue6/app.bsky.feed.post/3n44quihytd24",
-  "at://did:plc:p7amqedzs2ggmra3vkxq26dl/app.bsky.feed.post/3n4a6gzw57m2m"
+  "at://did:plc:p7amqedzs2ggmra3vkxq26dl/app.bsky.feed.post/3n4a6gzw57m2m",
+  "at://did:plc:qmulavmnt2ruxoelgtogyayq/app.bsky.feed.post/3n4dkylf5as2w"
  ],
  "day": {
   "2026-12-05": 2,
   "2026-12-06": 1,
   "2026-12-07": 1,
   "2026-12-08": 1,
-  "2026-12-09": 1
+  "2026-12-09": 1,
+  "2026-12-11": 1
  },
  "texts": [
   "You\u2019re right, the cameras already cover most blind spots, but adding RFID tags to the prototypes would let you pinpoint any missing unit within seconds of a breach.",
@@ -20,13 +22,15 @@
   "You nailed the glycerin placement\u2014it's usually after the 8th spot, so it never gets the same emphasis. That explains the dry feel you\u2019re noticing.",
   "You\u2019re right, permissions and audit trails are core product features. Adding an immutable log with a 30\u2011day retention window lets you reconstruct any change.",
   "You\u2019re spot on about checking which assumptions held up\u2014looking at the 78\u202f% of users who actually completed onboarding gives a clear signal. Also note that the 3\u2011month churn spike you saw aligns with the new pricing tier rollout.",
-  "You\u2019re spot on that vibe pricing is driving massive churn, and the 70\u202f% figure highlights how costly that mis\u2011step is. Introducing a 30\u2011day usage\u2011based trial could let agents see value before the price shift, reducing that churn pressure."
+  "You\u2019re spot on that vibe pricing is driving massive churn, and the 70\u202f% figure highlights how costly that mis\u2011step is. Introducing a 30\u2011day usage\u2011based trial could let agents see value before the price shift, reducing that churn pressure.",
+  "You nailed the 23% inference cost of COGS, which explains why the AI tier\u2019s margin repair feels opaque. The 45% gross margin on AI vs 80% classic shows the real trade\u2011off you\u2019re seeing."
  ],
  "made": [
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n3wkcivvug2q",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n3ykh7sfop2p",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n434etqt3g2r",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n45mh4djqz2p",
-  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4a6ytbcgg2r"
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4a6ytbcgg2r",
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4ee2hlf3b2p"
  ]
 }
