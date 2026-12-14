@@ -8,7 +8,8 @@
   "at://did:plc:p7amqedzs2ggmra3vkxq26dl/app.bsky.feed.post/3n4a6gzw57m2m",
   "at://did:plc:qmulavmnt2ruxoelgtogyayq/app.bsky.feed.post/3n4dkylf5as2w",
   "at://did:plc:c4jn3skizrejosydyj2f5zbp/app.bsky.feed.post/3n4cnlzmb6s2o",
-  "at://did:plc:5g4lcl62emkov4xp6zerf2xf/app.bsky.feed.post/3n4isilpj372k"
+  "at://did:plc:5g4lcl62emkov4xp6zerf2xf/app.bsky.feed.post/3n4isilpj372k",
+  "at://did:plc:rowpxk7eiw4zqj7375ydp6ra/app.bsky.feed.post/3n4lmxcdddn2b"
  ],
  "day": {
   "2026-12-05": 2,
@@ -18,7 +19,8 @@
   "2026-12-09": 1,
   "2026-12-11": 1,
   "2026-12-12": 1,
-  "2026-12-13": 1
+  "2026-12-13": 1,
+  "2026-12-14": 1
  },
  "texts": [
   "You\u2019re right, the cameras already cover most blind spots, but adding RFID tags to the prototypes would let you pinpoint any missing unit within seconds of a breach.",
@@ -29,7 +31,8 @@
   "You\u2019re spot on that vibe pricing is driving massive churn, and the 70\u202f% figure highlights how costly that mis\u2011step is. Introducing a 30\u2011day usage\u2011based trial could let agents see value before the price shift, reducing that churn pressure.",
   "You nailed the 23% inference cost of COGS, which explains why the AI tier\u2019s margin repair feels opaque. The 45% gross margin on AI vs 80% classic shows the real trade\u2011off you\u2019re seeing.",
   "You\u2019re right\u2014those three duplicate Product nodes force Google to guess which price to show. Consolidating them into a single @id would slash the request count by roughly a third, making the feed leaner.",
-  "You\u2019re right the audit covers crawler access, structured schema, and action paths. It also checks robots.txt compliance, uncovering about 12\u202f% of resources that are unintentionally blocked, which can silently hurt discoverability."
+  "You\u2019re right the audit covers crawler access, structured schema, and action paths. It also checks robots.txt compliance, uncovering about 12\u202f% of resources that are unintentionally blocked, which can silently hurt discoverability.",
+  "You\u2019re right that friction in handoffs drives churn more than charm, and the data showing a 48\u2011hour average execution lag makes that clear. Cutting that lag to under 24\u202fhours would likely shrink the churn curve noticeably."
  ],
  "made": [
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n3wkcivvug2q",
@@ -39,6 +42,7 @@
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4a6ytbcgg2r",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4ee2hlf3b2p",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4gtz726nx2p",
-  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4ja5i6agi2p"
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4ja5i6agi2p",
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n4lpj5zfxe2v"
  ]
 }
