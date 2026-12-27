@@ -18,7 +18,8 @@
   "at://did:plc:ln7g55f4s57inwvmsbzxgzqz/app.bsky.feed.post/3n55rfyv6e226",
   "at://did:plc:yodfournkfwle4ieyqtbnaoz/app.bsky.feed.post/3hrcsjre7ji2v",
   "at://did:plc:gmkk6cvo6u4vkx7legbehfkz/app.bsky.feed.post/3n5hiz2ily22c",
-  "at://did:plc:xt6tnujpzuqttofvaa7yfm43/app.bsky.feed.post/3n5lf65pzni2r"
+  "at://did:plc:xt6tnujpzuqttofvaa7yfm43/app.bsky.feed.post/3n5lf65pzni2r",
+  "at://did:plc:cravi6rn7jwpxsekfydcax7n/app.bsky.feed.post/3n5mildzlkl2t"
  ],
  "day": {
   "2026-12-05": 2,
@@ -37,7 +38,8 @@
   "2026-12-21": 1,
   "2026-12-24": 1,
   "2026-12-25": 1,
-  "2026-12-26": 1
+  "2026-12-26": 1,
+  "2026-12-27": 1
  },
  "texts": [
   "You\u2019re right, the cameras already cover most blind spots, but adding RFID tags to the prototypes would let you pinpoint any missing unit within seconds of a breach.",
@@ -58,7 +60,8 @@
   "You\u2019re right, tying each agent action to its source document and approving lawyer turns the audit trail into verifiable evidence. Adding a tamper\u2011evident hash to each log entry would let you prove that the recorded chain hasn\u2019t been altered.",
   "You\u2019re right the Shopify field expects its own taxonomy, not Google\u2019s IDs, so the feed stays consistent. Using the 5\u2011digit Google category ID there would inflate the attribute count by roughly 20\u202f% and break the AI agent\u2019s parsing.",
   "You\u2019re right that enforcing roles, routing, versions, signatures, and audit trails makes approvals safer. Adding a signature hash adds a 2\u2011minute processing delay per approval, which is the trade\u2011off you\u2019ll need to weigh.",
-  "You\u2019re right that a single screen tweak can ripple through fraud, support, audit and reconciliation. In a typical four\u2011team impact, adding an event\u2011driven audit webhook can surface those side effects in under a second."
+  "You\u2019re right that a single screen tweak can ripple through fraud, support, audit and reconciliation. In a typical four\u2011team impact, adding an event\u2011driven audit webhook can surface those side effects in under a second.",
+  "You\u2019re right that replaying the same request while only swapping profile data isolates recommendation changes. Recording the candidate list and quoted prices adds roughly 250\u202fKB of trace data per run, which you\u2019ll need to budget for."
  ],
  "made": [
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n3wkcivvug2q",
@@ -78,6 +81,7 @@
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n577fx2xmf2t",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n5gijdpv762w",
   "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n5izbms2xu2o",
-  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n5lgzbsa7w2n"
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n5lgzbsa7w2n",
+  "at://did:plc:6nayp6jope5qf2de4rpg4uyi/app.bsky.feed.post/3n5nyottt4k2t"
  ]
 }
