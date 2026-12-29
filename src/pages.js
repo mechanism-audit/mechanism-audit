@@ -57,10 +57,24 @@ export const CHECKS = [
   ["Open the product on a phone, on slow mobile data.", "Can a new visitor understand what it does and sign up in under a minute?"],
   ["Write down the three things you'd hate a customer to discover.", "Those three, in that order, are where the audit starts."],
 ];
+export function claimNotedPage() {
+  return shell("Sample-audit request noted · Jacaranda Labs", `
+<h1>Noted.</h1>
+<p class="lead">Your free sample-audit request is in the queue. A person — the same person who wrote the self-check — will look at your product and reply by email if there's a fit. No account was created, and you have not been added to any list.</p>
+<p>Want the full version sooner? <a href="/mechanism-audit">The Mechanism Audit</a> traces every promise on your site to the code that keeps it, in five working days. Founding price $450 for the first five.</p>`, { desc: "Your free sample-audit request was noted. A person will review it and reply by email if there's a fit." });
+}
 export function selfCheckPage() {
   return shell("Free self-check: is your product real behind the screens? · Jacaranda Labs", `
 <h1>Fifteen minutes. Ten checks.<br>No sign-up.</h1>
 <p class="lead">Built fast, or with AI coding agents? Walk through these on your own product today. Tick each one only when you have seen it work with your own eyes, not when you believe it does.</p>
 ${CHECKS.map(([q, d], i) => `<label class="q"><input type="checkbox" name="c${i}"><b>${i + 1}. ${esc(q)}</b>${esc(d)}</label>`).join("")}
-<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> That's normal, and it's exactly what the <a href="/mechanism-audit">Mechanism Audit</a> maps in full: every promise traced to the code that keeps it, with a ranked list of fixes. Founding price $450 for the first five.</div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
+<div class="card"><b>All ten ticked?</b> Wonderful. You are ahead of most launches.<br><b>Some you couldn't tick?</b> That's normal, and it's exactly what the <a href="/mechanism-audit">Mechanism Audit</a> maps in full: every promise traced to the code that keeps it, with a ranked list of fixes. Founding price $450 for the first five.</div>
+<div class="card"><b>Want a person to run the first pass on your product?</b>
+<p style="margin:8px 0 14px">Leave your work email and your product domain. We'll note a free sample-audit request for review — no account is created and you are not added to any list. A person reads every request.</p>
+<form method="POST" action="/self-check/claim">
+<label style="display:block;margin:8px 0">Work email<br><input type="email" name="email" required maxlength="180" autocomplete="email" style="width:100%;padding:10px;font-size:16px"></label>
+<label style="display:block;margin:8px 0">Product domain<br><input type="text" name="domain" required maxlength="253" placeholder="https://yourproduct.com" autocomplete="url" style="width:100%;padding:10px;font-size:16px"></label>
+<input type="text" name="company_site_url" tabindex="-1" autocomplete="off" style="display:none">
+<button class="btn" type="submit" style="margin-top:12px">Note my free sample-audit request</button>
+</form></div>`, { desc: "Ten checks to run on your own product in fifteen minutes: does the code keep the promises your site makes? Free, no sign-up." });
 }
