@@ -1,1 +1,6 @@
-{"press_pointer": 0}
+{
+ "press_pointer": 1,
+ "buffer_channels": {
+  "pinterest": "6af0950a62b70b94b0bfb568"
+ }
+}
