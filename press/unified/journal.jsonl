@@ -28,3 +28,17 @@
 {"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-09", "reason": "card awaiting commit"}
 {"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "reason": "card awaiting commit"}
 {"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-00", "hash": "30a5f767cd8af5873ef0b503"}
+{"ts": "2026-12-31T20:58:29Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-00", "hash": "30a5f767cd8af5873ef0b503", "status": "failed", "ref": {}, "detail": "InvalidInputError: Invalid post: A post with the same content is already scheduled or was sent on this channel within 24 hours of this one. Edit the post, or schedule it more than 24 hours apart."}
+{"ts": "2026-12-31T20:58:29Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-01", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-02", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-03", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-04", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-05", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:29Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-06", "hash": "cb3b9080c77614e74625a752"}
+{"ts": "2026-12-31T20:58:30Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-06", "hash": "cb3b9080c77614e74625a752", "status": "failed", "ref": {}, "detail": "InvalidInputError: Invalid post: A post with the same content is already scheduled or was sent on this channel within 24 hours of this one. Edit the post, or schedule it more than 24 hours apart."}
+{"ts": "2026-12-31T20:58:30Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-07", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:30Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-08", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:30Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-09", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:30Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:30Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "reason": "card awaiting commit"}
