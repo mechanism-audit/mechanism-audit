@@ -14,3 +14,17 @@
 {"ts": "2026-12-31T20:45:50Z", "event": "result", "mode": "press", "rail": "mastodon", "item": "auto-00", "hash": "d80d707c76aab1daca2bfb0a", "status": "published", "ref": {"id": "117882876731457672", "url": "https://mastodon.social/@mechanismaudit/117882876731457672"}, "detail": "ok"}
 {"ts": "2026-12-31T20:45:50Z", "event": "intent", "mode": "press", "rail": "nostr", "item": "auto-00", "hash": "c66a284e18b88b1a9d3ab415"}
 {"ts": "2026-12-31T20:45:51Z", "event": "result", "mode": "press", "rail": "nostr", "item": "auto-00", "hash": "c66a284e18b88b1a9d3ab415", "status": "published", "ref": {"id": "beb2e3cdacec6b382bc66bf49e2b8daf5fa6e8256fe2cefc8940756c538d0d97", "url": "beb2e3cdacec6b382bc66bf49e2b8daf5fa6e8256fe2cefc8940756c538d0d97"}, "detail": "relay wss://relay.primal.net"}
+{"ts": "2026-12-31T20:58:11Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-00", "hash": "30a5f767cd8af5873ef0b503"}
+{"ts": "2026-12-31T20:58:12Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-00", "hash": "30a5f767cd8af5873ef0b503", "status": "published", "ref": {"id": "6b36c1e37dc5efb273e07acf", "url": ""}, "detail": "ok"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-01", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-02", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-03", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-04", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-05", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-06", "hash": "cb3b9080c77614e74625a752"}
+{"ts": "2026-12-31T20:58:12Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-06", "hash": "cb3b9080c77614e74625a752", "status": "published", "ref": {"id": "6b36c1e47dc5efb273e07b1f", "url": ""}, "detail": "ok"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-07", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-08", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-09", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "reason": "card awaiting commit"}
+{"ts": "2026-12-31T20:58:12Z", "event": "skip", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "reason": "card awaiting commit"}
