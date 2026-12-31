@@ -1,0 +1,22 @@
+{
+ "slug": "mecha",
+ "press_enabled": true,
+ "engage_enabled": true,
+ "queue_live": true,
+ "press_cadence_hours": 24,
+ "engage_max_day": 6,
+ "engage_min_gap_min": 90,
+ "pixelfed_instance": "pixelfed.social",
+ "engage_card_url": "",
+ "facts": [
+  "Coldread is a five-day written audit of a live product at a fixed price.",
+  "A careful visitor walks your product the way a paying customer would.",
+  "You get what is real, what is not, and what to fix first."
+ ],
+ "hashtags": [],
+ "secret_prefixes": [
+  "MA",
+  "MECHA"
+ ],
+ "repo": "mechanism-audit/mechanism-audit"
+}
