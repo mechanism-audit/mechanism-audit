@@ -86,3 +86,7 @@
 {"ts": "2026-12-31T21:15:11Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "hash": "1743233ce6b2f25d3060bfc4", "status": "failed", "ref": {}, "detail": "LimitReachedError: Scheduled posts limit reached. You have 10 scheduled posts out of 10 allowed."}
 {"ts": "2026-12-31T21:15:11Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "hash": "29f0ce4ceb91b26794d0aa04"}
 {"ts": "2026-12-31T21:15:12Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "hash": "29f0ce4ceb91b26794d0aa04", "status": "failed", "ref": {}, "detail": "LimitReachedError: Scheduled posts limit reached. You have 10 scheduled posts out of 10 allowed."}
+{"ts": "2026-12-31T21:15:29Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "hash": "1743233ce6b2f25d3060bfc4"}
+{"ts": "2026-12-31T21:15:29Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-10", "hash": "1743233ce6b2f25d3060bfc4", "status": "failed", "ref": {}, "detail": "LimitReachedError: Scheduled posts limit reached. You have 10 scheduled posts out of 10 allowed."}
+{"ts": "2026-12-31T21:15:29Z", "event": "intent", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "hash": "29f0ce4ceb91b26794d0aa04"}
+{"ts": "2026-12-31T21:15:29Z", "event": "result", "mode": "queue", "rail": "buffer", "item": "pin-auto-11", "hash": "29f0ce4ceb91b26794d0aa04", "status": "failed", "ref": {}, "detail": "LimitReachedError: Scheduled posts limit reached. You have 10 scheduled posts out of 10 allowed."}
