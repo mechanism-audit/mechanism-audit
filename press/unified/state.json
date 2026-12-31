@@ -2,5 +2,31 @@
  "press_pointer": 1,
  "buffer_channels": {
   "pinterest": "6af0950a62b70b94b0bfb568"
- }
+ },
+ "interact_done": {
+  "bluesky:reply:at://did:plc:gmkk6cvo6u4vkx7legbehfkz/app.bsky.feed.post/3n5maaqb2u32n": "2026-12-31T21:44:33Z",
+  "bluesky:reply:at://did:plc:s5kt76txz3yo4jttmf73yvzj/app.bsky.feed.post/3n5gjjzeqt62l": "2026-12-31T21:44:34Z",
+  "bluesky:reply:at://did:plc:tizsi2offqn6wmloulp7nur7/app.bsky.feed.post/3n4zvtirco22t": "2026-12-31T21:44:34Z",
+  "bluesky:reply:at://did:plc:qmulavmnt2ruxoelgtogyayq/app.bsky.feed.post/3n4zqbo7zf22x": "2026-12-31T21:44:35Z",
+  "bluesky:followback:did:plc:vi53pbqfkjflc2bn2nushkhj": "2026-12-31T21:44:35Z",
+  "bluesky:followback:did:plc:lluwhe6bif4bhznr7igza5gb": "2026-12-31T21:44:35Z",
+  "bluesky:followback:did:plc:fcogliwnjdezvxzadf5mzdne": "2026-12-31T21:44:36Z",
+  "bluesky:followback:did:plc:rciyldp7sbfkm2nbnlb4pfoy": "2026-12-31T21:44:36Z",
+  "bluesky:followback:did:plc:4nmow5k2ipj5ctgbiig75xah": "2026-12-31T21:44:36Z",
+  "bluesky:followback:did:plc:5q37qdsavk5dv3t3qzti7auj": "2026-12-31T21:44:36Z",
+  "bluesky:followback:did:plc:ujgtywi4d7onwln7q467ya4d": "2026-12-31T21:44:37Z",
+  "mastodon:followback:117615282912642552": "2026-12-31T21:44:38Z",
+  "mastodon:followback:117599233768627610": "2026-12-31T21:44:39Z",
+  "mastodon:followback:117440243452247876": "2026-12-31T21:44:41Z",
+  "nostr:reply:01a2b1e015b793b93cba38488080fccc28cb691242bfea3e261e2c448ea648a5": "2026-12-31T21:44:43Z",
+  "nostr:reply:aa464a8156eaea81fda4415f55b5e655962b49563027b339128d2a02e286b604": "2026-12-31T21:44:44Z",
+  "bluesky:comment:at://did:plc:ltmidbjfslrmqqmlwk3m3ojs/app.bsky.feed.post/3n5ynem3hwp2e": "2026-12-31T21:44:46Z",
+  "bluesky:comment:at://did:plc:ltmidbjfslrmqqmlwk3m3ojs/app.bsky.feed.post/3n5ymxdqhvk2l": "2026-12-31T21:44:46Z",
+  "bluesky:comment:at://did:plc:efeubpxw3owvr2afg5vmnftn/app.bsky.feed.post/3n5ymmujxgk2g": "2026-12-31T21:44:47Z",
+  "whop:whoppost:20261231": "2026-12-31T21:44:47Z"
+ },
+ "interact_attempts": {},
+ "whop_own_posts": [
+  "post_1CiaXzMSt48twzUZ8EspQY"
+ ]
 }
