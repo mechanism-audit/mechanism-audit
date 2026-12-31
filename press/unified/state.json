@@ -23,7 +23,11 @@
   "bluesky:comment:at://did:plc:ltmidbjfslrmqqmlwk3m3ojs/app.bsky.feed.post/3n5ynem3hwp2e": "2026-12-31T21:44:46Z",
   "bluesky:comment:at://did:plc:ltmidbjfslrmqqmlwk3m3ojs/app.bsky.feed.post/3n5ymxdqhvk2l": "2026-12-31T21:44:46Z",
   "bluesky:comment:at://did:plc:efeubpxw3owvr2afg5vmnftn/app.bsky.feed.post/3n5ymmujxgk2g": "2026-12-31T21:44:47Z",
-  "whop:whoppost:20261231": "2026-12-31T21:44:47Z"
+  "whop:whoppost:20261231": "2026-12-31T21:44:47Z",
+  "mastodon:comment:117882666547319385": "2026-12-31T22:03:41Z",
+  "mastodon:comment:117881974518543648": "2026-12-31T22:03:41Z",
+  "github:comment:https://github.com/mechanism-audit/mechanism-audit/pull/3": "2026-12-31T22:03:56Z",
+  "github:comment:https://github.com/mechanism-audit/mechanism-audit/pull/2": "2026-12-31T22:03:56Z"
  },
  "interact_attempts": {},
  "whop_own_posts": [
