@@ -18,5 +18,6 @@
   "MA",
   "MECHA"
  ],
- "repo": "mechanism-audit/mechanism-audit"
+ "repo": "mechanism-audit/mechanism-audit",
+ "repo_public": false
 }
